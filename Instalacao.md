@@ -1,0 +1,31 @@
+# Instalacao
+
+## Pre-requisitos
+- Lua 5.1+ (recomendado 5.4)
+- Git
+
+## Obter o projeto
+```bash
+git clone <seu-repo-nika>
+cd Nika
+```
+
+## Executar testes
+```bash
+lua tests/run_all.lua
+```
+
+## Smoke test
+```bash
+lua scripts/smoke_cgi.lua
+```
+
+## Estrutura esperada
+- `src/`: core do framework
+- `views/`: templates `.nika`
+- `tests/`: suites de validacao
+- `scripts/`: scripts utilitarios
+- `history/`: artefatos historicos de validacao
+
+## Observacao
+Dependencias externas no core nao sao necessarias para funcionamento baseline.
