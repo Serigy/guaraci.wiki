@@ -1,13 +1,14 @@
 # Pacote e API
 
 ## Modulo principal: `nika`
-Funcao principal:
+
+## Entrada principal
 ```lua
 local nika = require("nika")
 local res = nika.handle_request(raw_req, opts)
 ```
 
-## `raw_req` esperado
+## Contrato de `raw_req`
 ```lua
 {
   method = "GET",
@@ -18,7 +19,13 @@ local res = nika.handle_request(raw_req, opts)
 }
 ```
 
-## `opts` principais
+Campos relevantes de request no ciclo atual:
+- `params`: parametros de rota (router explicito)
+- `body_table`: payload estruturado para binding/validacao
+- `form_data` e `files`: fluxo multipart
+- `context_id`: isolamento request-scoped
+
+## `opts` principais de `handle_request`
 - `templates_root`: raiz de templates (`views` por padrao)
 - `base_response`: resposta inicial
 - `escape`: funcao de escape customizada
@@ -29,7 +36,7 @@ local res = nika.handle_request(raw_req, opts)
 - `auto_register_default_hooks`: ativa hooks padrao
 - `security_headers_path`: caminho do hook de headers
 
-## `res` retornado
+## Contrato de resposta (`res`)
 ```lua
 {
   status = 200,
@@ -38,12 +45,93 @@ local res = nika.handle_request(raw_req, opts)
 }
 ```
 
+Helper JSON disponivel na resposta:
+
+```lua
+return res.json({ ok = true }, 200)
+```
+
+## API de roteamento (Fase 10)
+```lua
+local router = nika.router()
+
+router.get("/health", function(req, res)
+  return res.json({ ok = true }, 200)
+end)
+
+router.post("/users", function(req, res)
+  return res.json({ created = true }, 201)
+end)
+```
+
+Grupo de rotas:
+
+```lua
+local api = nika.group("/api/v1")
+api.get("/users/:id", function(req, res)
+  return res.json({ id = req.params.id }, 200)
+end)
+```
+
+## API de modelos (Fase 11)
+```lua
+local User = nika.model("User")
+  :schema({
+    id = "integer|pk",
+    name = "string|required",
+    email = "string|required|email"
+  })
+```
+
+## API SQLite de referencia (Fase 11/13)
+```lua
+local ok, err = nika.init_dataware_sqlite({
+  db_path = "app.db"
+})
+assert(ok, err)
+```
+
+## API de validacao e bind (Fase 14)
+```lua
+local schema = nika.validator_schema({
+  name = "string|required|min:2|max:80",
+  age = "integer|min:18|max:120"
+})
+
+local bound, errors = nika.bind(req, schema, { source = "body_table" })
+if not bound then
+  return res.json({
+    code = "validation_error",
+    errors = errors
+  }, 422)
+end
+```
+
+## Fabrica de middlewares de seguranca (Fase 14)
+- `nika.middleware_cors(opts)`
+- `nika.middleware_csrf(opts)`
+- `nika.middleware_ratelimit(opts)`
+
+Registro global:
+
+```lua
+nika.use(nika.middleware_cors({ allowed_origins = { "https://app.exemplo.com" } }), "cors", 10)
+```
+
+## Praticas corretas de API
+- Tratar toda entrada externa como nao confiavel.
+- Usar schemas explicitos para payloads mutaveis.
+- Padronizar respostas de erro para clientes HTTP.
+- Registrar middlewares com nome e prioridade para rastreabilidade.
+
 ## Modulos de suporte
 - `nika_io`: fabrica req/res
 - `parser`: compilacao `.nika` para Lua
 - `sandbox`: execucao isolada
-- `router`: resolucao segura de template
-- `hooks`: ciclo before/after
+- `router` e `router_v2`: resolucao de template e roteamento explicito
+- `hooks` e `middleware_chain`: extensao de pipeline
 - `db`: wrapper SQL seguro
+- `validator` e `binder`: validacao e coercao de payload
+- `middleware_cors`, `middleware_csrf`, `middleware_ratelimit`: seguranca de borda
 - `adapter_cgi`: ponte CGI
 - `nika_audit`: logs estruturados

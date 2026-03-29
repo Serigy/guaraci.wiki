@@ -3,12 +3,29 @@
 ## Objetivo
 Mitigar SQL Injection com contrato estrito no wrapper `db`.
 
+## Arquitetura em camadas
+1. Camada de modelo/query (`dataware`, `query_builder`, `auto_crud`)
+2. Wrapper seguro (`db`)
+3. Driver concreto (`sqlite_driver` ou driver compativel)
+
+Beneficio tecnico:
+- separa regra de negocio da execucao SQL
+- centraliza politicas de seguranca em um unico ponto (`db.execute`)
+
 ## API principal
 ```lua
 local db = require("db")
 db.set_driver(driver)
 local result, err = db.execute("SELECT * FROM users WHERE id = ?", { 1 })
 ```
+
+## Politica de SQL seguro
+Regras obrigatorias no wrapper:
+- SQL com placeholder `?`
+- params como array denso posicional
+- quantidade de placeholders igual ao total de params
+- tipos permitidos: `nil`, `boolean`, `number`, `string`
+- bloqueio de multi-statement por `;`
 
 ## Driver SQLite de referencia
 ```lua
@@ -38,13 +55,6 @@ Contrato do driver SQLite:
 - retorno esperado: array de linhas (`{ {coluna = valor}, ... }`)
 - erros devem retornar `nil, "codigo_erro"` sem vazar internals
 
-## Regras obrigatorias
-- SQL deve conter placeholder `?`
-- Parametros devem ser array denso posicional
-- Contagem de placeholders deve bater com parametros
-- Tipos permitidos: `nil`, `boolean`, `number`, `string`
-- Multi-statement com `;` e bloqueado
-
 ## API transacional
 ```lua
 local db = require("db")
@@ -65,11 +75,39 @@ Tambem disponivel de forma explicita:
 - `db.commit()`
 - `db.rollback()`
 
+## Exemplo completo com rollback
+```lua
+local ok, err = db.with_transaction(function()
+	local created, create_err = db.execute(
+		"INSERT INTO accounts(id, email) VALUES(?, ?)",
+		{ 10, "ana@corp.com" }
+	)
+	if not created then
+		return nil, create_err
+	end
+
+	local updated, update_err = db.execute(
+		"UPDATE profiles SET account_id = ? WHERE profile_id = ?",
+		{ 10, 99 }
+	)
+	if not updated then
+		return nil, update_err
+	end
+
+	return true
+end)
+```
+
 ## Codigos de erro padronizados
 - `db_constraint_violation` (UNIQUE/FOREIGN KEY/constraint)
 - `db_busy` (contencao de acesso)
 - `db_locked` (lock de tabela/banco)
 - `database_error` (fallback)
+
+Mapeamento HTTP adotado no Auto-CRUD:
+- `db_constraint_violation` -> `409`
+- `db_busy`/`db_locked` -> `503`
+- payload padrao com `code`, `message`, `retryable`
 
 ## Comportamento
 - Query fora da politica: `invalid_query`
@@ -85,3 +123,14 @@ db.execute("SELECT * FROM users WHERE email = ?", { email })
 ```lua
 db.execute("SELECT * FROM users WHERE email = '" .. email .. "'", {})
 ```
+
+## Boas praticas
+- Delegar toda execucao SQL ao `db` (nao chamar driver diretamente na camada de handler).
+- Definir contrato de erro consistente entre persistencia e HTTP.
+- Testar cenarios de falha de commit/rollback.
+- Em SQLite, tratar `busy` e `locked` como erros temporarios (retry no client quando aplicavel).
+
+## Anti-padroes
+- SQL montado por concatenacao de strings de input externo.
+- Operacoes mutaveis sem transacao em fluxo multi-etapa.
+- Expor mensagem bruta de banco na resposta HTTP.

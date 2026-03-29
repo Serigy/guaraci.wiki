@@ -1,5 +1,8 @@
 # Quickstart
 
+## Objetivo
+Subir um fluxo minimo e seguro com template `.nika`, rota explicita e resposta JSON.
+
 ## 1) Crie um template inicial
 Arquivo `views/index.nika`:
 ```html
@@ -15,7 +18,7 @@ Arquivo `views/index.nika`:
 </html>
 ```
 
-## 2) Renderize com o core
+## 2) Renderize com o core (modo HTML)
 Exemplo Lua:
 ```lua
 local nika = require("nika")
@@ -33,17 +36,81 @@ print(res.status)
 print(res.body)
 ```
 
-## 3) Rodar via CGI (referencia)
+## 3) Router explicito + parametros
+Exemplo minimo de rota:
+
+```lua
+local nika = require("nika")
+local router = nika.router()
+
+router.get("/users/:id", function(req, res)
+  return res.json({
+    user_id = req.params.id
+  }, 200)
+end)
+```
+
+## 4) Validacao e bind (Fase 14)
+Exemplo para payload em `req.body_table`:
+
+```lua
+local nika = require("nika")
+
+local schema = nika.validator_schema({
+  name = "string|required|min:2|max:80",
+  email = "string|required|email",
+  age = "integer|min:18|max:120"
+})
+
+local bound, errors = nika.bind({
+  body_table = { name = "Ana", email = "ana@corp.com", age = "29" }
+}, schema)
+
+if not bound then
+  -- errors = { { field, code, message }, ... }
+end
+```
+
+## 5) Middlewares de seguranca (Fase 14)
+Exemplo de registro global:
+
+```lua
+local nika = require("nika")
+
+nika.use(nika.middleware_cors({
+  allowed_origins = { "https://app.exemplo.com" },
+  allow_credentials = true
+}), "cors", 10)
+
+nika.use(nika.middleware_csrf({
+  header_name = "X-CSRF-Token",
+  cookie_name = "nika_csrf_token"
+}), "csrf", 20)
+
+nika.use(nika.middleware_ratelimit({
+  window_seconds = 60,
+  max_requests = 120
+}), "ratelimit", 30)
+```
+
+## 6) Rodar via CGI (referencia)
 ```bash
 lua scripts/smoke_cgi.lua
 ```
 
-## 4) Bootstrap via CDN no template
+## 7) Bootstrap via CDN no template
 No `.nika`, adicione HTML estatico normal:
 ```html
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 ```
 
-## Dica
-Use `template_mode = "html"` por padrao para manter escaping automatico em output dinamico.
+## Praticas corretas
+- Mantenha `template_mode = "html"` por padrao para escaping contextual.
+- Use `req.body_table` como fonte oficial para bind/validacao.
+- Trate falhas de validacao com payload consistente (`field`, `code`, `message`).
+- Execute a suite local apos alterar rotas/middlewares:
+
+```bash
+lua tests/run_all.lua
+```
