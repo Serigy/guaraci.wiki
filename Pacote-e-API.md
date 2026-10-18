@@ -1,42 +1,69 @@
 # Pacote e API
 
-## Modulo principal: `guaraci`
+Referencia da superficie publica do modulo `guaraci`, gerada a partir de `src/guaraci.lua` e dos modulos que ele expoe.
+
+## Modulo principal
+
+```lua
+package.path = "./src/?.lua;./?.lua;" .. package.path
+local guaraci = require("guaraci")
+```
+
+Todo acesso passa por `handle_request` ou pelas fabricas de roteamento, middleware, modelo, validacao e erro descritas abaixo.
+
+## Ordem de despacho
+
+A partir desta versao (integracao do `router_v2` no core), uma requisicao segue:
+
+1. cadeia global de middlewares (`middleware_chain`, estagio `before_request`, prioridade decrescente)
+2. `router_v2.match(method, path)`
+3. se nenhuma rota explicita casar, fallback para o roteador de file-system (`router.resolve_or_404`)
+
+Quando uma rota explicita casa, o handler recebe `(req, res, context)` e devolve a resposta; os parametros `:nome` ficam em `req.params`. Quando nao casa, o fluxo de template continua: `before_render`, `parser.compile`, `sandbox.render_template`, `after_request`.
+
+Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados. Os hooks de `before_request`, `before_render` e `after_request` continuam suportados no fluxo de template.
 
 ## Entrada principal
+
 ```lua
-local guaraci = require("guaraci")
 local res = guaraci.handle_request(raw_req, opts)
 ```
 
-## Contrato de `raw_req`
+### Contrato de `raw_req`
+
 ```lua
 {
   method = "GET",
   path = "/",
   query = { key = "value" },
   body = "",
-  headers = { ["Content-Type"] = "text/html" }
+  headers = { ["Content-Type"] = "text/html" },
+  body_table = nil,   -- payload estruturado para bind/validacao
+  form_data = {},     -- campos de formulario (urlencoded ou multipart)
+  files = {},         -- uploads ja processados pelo file_manager
+  params = {},        -- preenchido pelo router_v2
+  context_id = nil,   -- gerado automaticamente quando ausente
+  upload_error = nil  -- erro de upload detectado pelo adapter
 }
 ```
 
-Campos relevantes de request no ciclo atual:
-- `params`: parametros de rota (router explicito)
-- `body_table`: payload estruturado para binding/validacao
-- `form_data` e `files`: fluxo multipart
-- `context_id`: isolamento request-scoped
+O `req` entregue ao pipeline e somente leitura: escrever em qualquer campo gera o erro `Request e somente leitura: <chave>`.
 
-## `opts` principais de `handle_request`
-- `templates_root`: raiz de templates (`views` por padrao)
-- `base_response`: resposta inicial
-- `escape`: funcao de escape customizada
-- `template_mode`: `html` ou `text`
+### `opts` de `handle_request`
+
+- `templates_root`: raiz dos templates (padrao do roteador: `views`)
+- `base_response`: resposta inicial (`status`, `headers`, `body`)
+- `error_handler`: handler de erro pontual, sobrepoe o global
+- `escape`: funcao de escape customizada (padrao `guaraci.escape_html`)
+- `template_mode`: `html` (padrao) ou `text`
 - `template_api`: valores legados expostos ao template
 - `template_functions`: registry allow-list de funcoes
 - `template_partials`: registry allow-list de parciais
-- `auto_register_default_hooks`: ativa hooks padrao
-- `security_headers_path`: caminho do hook de headers
+- `auto_register_default_hooks`: `false` desativa os hooks padrao
+- `security_headers_path`: caminho do hook de headers de seguranca
 
-## Contrato de resposta (`res`)
+## Contrato de resposta
+
 ```lua
 {
   status = 200,
@@ -45,13 +72,42 @@ Campos relevantes de request no ciclo atual:
 }
 ```
 
-Helper JSON disponivel na resposta:
+Helper JSON:
 
 ```lua
 return res.json({ ok = true }, 200)
 ```
 
-## API de roteamento (Fase 10)
+## Superficie publica
+
+| Funcao | Assinatura | Papel |
+|---|---|---|
+| `handle_request` | `(raw_req, opts) -> res` | pipeline completo de uma requisicao |
+| `escape_html` | `(value) -> string` | escape de `& < > " '` |
+| `router` | `() -> router_v2` | router explicito por metodo HTTP |
+| `group` | `(prefix) -> route_group` | grupo de rotas com prefixo |
+| `use` | `(middleware_fn, name, priority) -> name` | middleware global no estagio `before_request` |
+| `create_context` | `(request_id) -> request_id` | contexto request-scoped |
+| `cleanup_contexts` | `() -> true` | limpa contextos pendentes |
+| `debug_routes` | `() -> table` | rotas registradas por metodo |
+| `debug_middlewares` | `() -> table` | middlewares por estagio |
+| `model` | `(name) -> model` | cria/obtem modelo Dataware |
+| `get_model` | `(name) -> model` | obtem modelo registrado |
+| `list_models` | `() -> array` | lista modelos (`name`, `table_name`) |
+| `clear_models` | `() -> nil` | limpa o registry |
+| `init_dataware_sqlite` | `(opts) -> true \| nil, err` | configura driver SQLite no `db` |
+| `validator_schema` | `(schema_def) -> schema` | compila schema de validacao |
+| `validate` | `(payload, schema_def, opts) -> true \| nil, errors` | valida payload |
+| `bind` | `(req, schema_def, opts) -> bound \| nil, errors` | coage e valida a partir do request |
+| `validate_and_bind` | `(req, schema_def, opts) -> bound \| nil, errors` | alias de `bind` |
+| `middleware_cors` | `(opts) -> fn` | fabrica de middleware CORS |
+| `middleware_csrf` | `(opts) -> fn` | fabrica de middleware CSRF |
+| `middleware_ratelimit` | `(opts) -> fn` | fabrica de middleware de rate-limit |
+| `set_error_handler` | `(handler_fn) -> true \| nil, err` | define handler global |
+| `reset_error_handler` | `() -> true` | volta ao handler padrao |
+
+## Roteamento
+
 ```lua
 local router = guaraci.router()
 
@@ -64,74 +120,177 @@ router.post("/users", function(req, res)
 end)
 ```
 
-Grupo de rotas:
+Verbos disponiveis: `get`, `post`, `put`, `patch`, `delete`, `head`. Todos delegam a `router.register(method, pattern, handler, name)`.
+
+- `:nome` vira grupo de captura `([^/]+)` e chega em `req.params.nome`
+- trecho entre chaves (`{[0-9]+}`) vira grupo de captura com o padrao Lua indicado
+- rotas sao armazenadas por metodo HTTP
+- utilitarios: `router.match(method, path)`, `router.get_routes(method)`, `router.count()`, `router.debug_routes()`, `router.clear()`
+
+## Grupos de rotas
 
 ```lua
 local api = guaraci.group("/api/v1")
+
 api.get("/users/:id", function(req, res)
   return res.json({ id = req.params.id }, 200)
 end)
 ```
 
-## API de modelos (Fase 11)
+`group.use(fn, name, priority)` guarda middlewares no escopo do grupo (consultaveis por `group.get_middlewares()`). O `handle_request` executa a cadeia global registrada por `guaraci.use`; middlewares de grupo ainda nao sao executados automaticamente no pipeline.
+
+## Middlewares
+
+Registro global:
+
+```lua
+guaraci.use(guaraci.middleware_cors({
+  allowed_origins = { "https://app.exemplo.com" }
+}), "cors", 10)
+```
+
+Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` faz short-circuit e deve deixar `res.status`, headers e body prontos.
+
+### CORS (`middleware_cors`)
+- `allowed_origins`: lista de origens permitidas (vazia = nao bloqueia)
+- `allowed_methods`: padrao `GET, POST, PUT, PATCH, DELETE, OPTIONS`
+- `allowed_headers`: padrao `Content-Type, Authorization, X-CSRF-Token`
+- `allow_credentials`: `true` adiciona `Access-Control-Allow-Credentials`
+- origem fora da allow-list: `403` com `cors_origin_not_allowed`
+- `OPTIONS`: `204` com os headers de preflight
+
+### CSRF (`middleware_csrf`)
+- `header_name`: padrao `X-CSRF-Token`
+- `cookie_name`: padrao `guaraci_csrf_token`
+- `min_token_length`: padrao 16
+- aplica-se a `POST`, `PUT`, `PATCH` e `DELETE`
+- estrategia double-submit: header e cookie devem existir, ter tamanho minimo e ser iguais (comparacao em tempo constante)
+- falha: `403` com `csrf_token_invalid`
+
+### Rate-limit (`middleware_ratelimit`)
+- `window_seconds`: padrao 60
+- `max_requests`: padrao 100
+- bucket em memoria por IP, consultando `X-Forwarded-For`, `X-Real-Ip` e `req.remote_addr`
+- excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`)
+- caveat: o estado vive no processo; cada requisicao CGI recomeca o bucket
+
+## Contexto request-scoped
+
+```lua
+local ctx_id = guaraci.create_context()
+local context_store = require("context_store")
+context_store.set(ctx_id, "tenant_id", "acme")
+guaraci.cleanup_contexts()
+```
+
+Chaves reservadas: `_request_id`, `system`, `__meta`. `context_store.make_readonly_api(id)` entrega uma visao somente leitura para templates.
+
+## Modelos e dados
+
 ```lua
 local User = guaraci.model("User")
-  :schema({
-    id = "integer|pk",
-    name = "string|required",
-    email = "string|required|email"
-  })
+  :schema({ id = "integer|pk", name = "string|required" })
+  :table("users")
+  :primary_key("id")
+
+local found = User:find(1):first()
+local created = User:create({ name = "Ana" })
+local info = User:info()
 ```
 
-## API SQLite de referencia (Fase 11/13)
+Metodos do modelo: `:schema`, `:table`, `:primary_key`, `:tenant`, `:without_tenant`, `:has_many`, `:find`, `:create`, `:auto_crud(router, opts)`, `:info`.
+
+SQLite de referencia:
+
 ```lua
 local ok, err = guaraci.init_dataware_sqlite({
-  db_path = "app.db"
+  db_path = "app.db"        -- ":memory:" por padrao
+  -- sqlite_module = lsqlite3,
+  -- connection = conexao_ja_aberta
 })
-assert(ok, err)
 ```
 
-## API de validacao e bind (Fase 14)
+Sem `lsqlite3` o retorno e `nil, "sqlite_module_not_available"`.
+
+## Validacao e bind
+
 ```lua
 local schema = guaraci.validator_schema({
   name = "string|required|min:2|max:80",
+  email = "string|required|email",
   age = "integer|min:18|max:120"
 })
 
 local bound, errors = guaraci.bind(req, schema, { source = "body_table" })
 if not bound then
-  return res.json({
-    code = "validation_error",
-    errors = errors
-  }, 422)
+  return res.json({ code = "validation_error", errors = errors }, 422)
 end
 ```
 
-## Fabrica de middlewares de seguranca (Fase 14)
-- `guaraci.middleware_cors(opts)`
-- `guaraci.middleware_csrf(opts)`
-- `guaraci.middleware_ratelimit(opts)`
+Regras aceitas: `tipo`, `required`, `min:n`, `max:n`, `email`, `pattern:<lua pattern>`, `enum:a,b`. Tipos: `string`, `number`, `integer`, `boolean`, `table`; `email` e atalho para `string` com validacao.
 
-Registro global:
+- `bind` coage os tipos antes de validar
+- `opts.source`: `"body_table"` ou `"form_data"`; sem hint, usa `body_table` nao vazio e depois `form_data`
+- erros: `{ field, code, message }`, com `_request`, `_schema`, `_payload` para falhas estruturais
+- `validate(payload, schema, { max_payload_bytes = ... })`: limite padrao de 1 MB
+
+## Tratamento de erros
 
 ```lua
-guaraci.use(guaraci.middleware_cors({ allowed_origins = { "https://app.exemplo.com" } }), "cors", 10)
+local error_handler = require("error_handler")
+
+guaraci.set_error_handler(error_handler.create_default({ env = "dev" }))
+-- ...
+guaraci.reset_error_handler()
 ```
 
+- o handler recebe `(err, { req, res, opts })` e devolve `{ status, headers, body }`
+- o handler global e criado com `env = "prod"`; nesse modo, status >= 500 viram `Internal Error` e detalhes sao omitidos
+- `error_handler.create_default({ env = "dev" })` expoe `details` para status >= 500; `GUARACI_ENV` so e consultado quando o handler e criado sem `env`
+- o formato do corpo e negociado pelo header `Accept`: JSON (padrao), XML ou HTML
+- falha do proprio handler cai no fallback `error_handler_failure` com status 500
+
+Codigos internos do pipeline: `default_hook_load_error`, `upload_error`, `hook_error`, `route_invalid_path`, `route_not_found`, `template_read_error`, `template_compile_error`, `template_render_error`, `unhandled_exception`.
+
+## Helpers de debug
+
+```lua
+guaraci.debug_routes()      -- { METODO = { { name, pattern, params } } }
+guaraci.debug_middlewares() -- { before_request = {...}, before_render = {...}, after_request = {...} }
+```
+
+## Modulos de suporte
+
+- `guaraci_io`: fabrica de req/res (req somente leitura, `res.json`)
+- `parser`: compilacao de `.gc` para Lua
+- `sandbox`: execucao isolada do template
+- `router`: roteador de file-system (fallback)
+- `router_v2`: roteador explicito por metodo
+- `route_group`: grupos com prefixo
+- `middleware_chain`: cadeia global com prioridade
+- `context_store`: contexto request-scoped
+- `hooks`: hooks legados por estagio
+- `db`: wrapper SQL com placeholders obrigatorios
+- `sqlite_driver`: driver SQLite de referencia
+- `dataware`, `query_builder`, `auto_crud`: modelos e CRUD
+- `validator` e `binder`: validacao e coercao
+- `middleware_cors`, `middleware_csrf`, `middleware_ratelimit`: seguranca de borda
+- `multipart`, `file_validator`, `file_storage`, `file_manager`: uploads
+- `error_handler`, `error_formatter`: erro seguro e negociacao de formato
+- `adapter_cgi`: ponte CGI
+- `guaraci_audit`: logs estruturados JSONL
+
 ## Praticas corretas de API
+
 - Tratar toda entrada externa como nao confiavel.
 - Usar schemas explicitos para payloads mutaveis.
 - Padronizar respostas de erro para clientes HTTP.
 - Registrar middlewares com nome e prioridade para rastreabilidade.
+- Preferir rotas explicitas a depender da estrutura de diretorios.
 
-## Modulos de suporte
-- `guaraci_io`: fabrica req/res
-- `parser`: compilacao `.gc` para Lua
-- `sandbox`: execucao isolada
-- `router` e `router_v2`: resolucao de template e roteamento explicito
-- `hooks` e `middleware_chain`: extensao de pipeline
-- `db`: wrapper SQL seguro
-- `validator` e `binder`: validacao e coercao de payload
-- `middleware_cors`, `middleware_csrf`, `middleware_ratelimit`: seguranca de borda
-- `adapter_cgi`: ponte CGI
-- `guaraci_audit`: logs estruturados
+## Referencias
+
+- [[Roteamento-e-Hooks]]
+- [[Validacao-e-Bind]]
+- [[Tratamento-de-Erros]]
+- [[Banco-de-Dados]]
