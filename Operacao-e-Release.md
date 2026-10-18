@@ -30,7 +30,7 @@ guaraci check views/*.gc
 Pipelines:
 - `.github/workflows/release-on-tag.yml`: dispara em tags `v*.*.*`, `X.Y.Z`, `v*.*.*-*` e `X.Y.Z-*`; roda o CI, deriva o rockspec versionado a partir de `guaraci-scm-1.rockspec`, valida/instala/empacota o rock, gera `.zip`/`.tar.gz` e publica a GitHub Release com `.rockspec` e `.src.rock`.
 - `.github/workflows/release.yml` (manual): valida a versao semver, roda CI e validacao do rockspec, cria a tag, gera os pacotes, cria a GitHub Release, publica no LuaRocks quando `publish_luarocks` e verdadeiro e commita o rockspec versionado em `rockspecs/`.
-- `.github/workflows/openwiki-update.yml`: atualizacao diaria do indice OpenWiki; exige o secret `OPENAI_API_KEY`.
+- `.github/workflows/openwiki-update.yml`: atualizacao diaria do indice OpenWiki; usa o provider Gemini (Google AI Studio) e exige o secret `GEMINI_API_KEY`.
 
 O LuaRocks e o canal de instalacao/atualizacao; a CLI nao se auto-atualiza. `luarocks test` executa `lua tests/run_all.lua`, e a descricao do rockspec documenta o suporte a LuaJIT 2.1 via shims.
 
