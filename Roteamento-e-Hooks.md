@@ -90,8 +90,9 @@ end, "auth_guard", 20)
 ```
 
 Semantica:
+- hooks `before_request` rodam **antes** do middleware global: um stop de hook pula todo o middleware, mesmo o de prioridade maior
 - retornar `true` encerra o estagio (`before_request` e `before_render`); `after_request` ignora o short-circuit
-- o middleware que faz short-circuit deve definir `res.status` e `res.body`; se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed)
+- o middleware que faz short-circuit deve definir `res.status` e `res.body`; para corpo vazio intencional (health check) use `204`, pois o `200` vazio padrao vira `403` (fail-closed)
 - short-circuits globais ainda executam os hooks `after_request`, entao security headers aparecem em `403`/`429`
 - retornar uma tabela substitui o contexto corrente
 - erro em middleware global propaga a falha (`middleware_error`) e nao executa os seguintes; erro em middleware de grupo e auditado como `group_middleware_error`
@@ -123,6 +124,8 @@ API:
 - Erro em hook: `run_stage` marca a resposta como `500` e retorna `hook_error`; dentro de `handle_request` o handler de erro reescreve o body com o codigo `hook_error`.
 
 ### Hooks padrao e security headers
+Os hooks de `after_request` (security headers) rodam em **toda** resposta — sucesso, `404`, `500`, erro de upload e qualquer short-circuit/stop de hook — e nao podem ser interrompidos: um hook de `after_request` que retorna `true` nao corta os seguintes, e falha de hook/middleware anterior ainda permite que os headers sejam aplicados.
+
 `hooks.register_default_hooks(opts)` registra o hook de headers no estagio `after_request`:
 
 ```lua

@@ -101,14 +101,18 @@ if not ok then
 end
 ```
 
-`set_error_handler` aceita apenas funcao. Se o handler customizado lancar excecao ou devolver algo que nao seja tabela, `error_handler.apply` cai no handler de producao com codigo `error_handler_failure` (500).
+`set_error_handler` aceita apenas funcao. Se o handler customizado lancar excecao ou devolver algo que nao seja tabela, `error_handler.apply` cai no handler de producao com codigo `error_handler_failure` (500); a excecao nao escapa do `handle_request` e o cleanup sempre roda.
 
 ## Falhas em hooks e middlewares
 - hook com excecao: `hooks.run_stage` marca o estagio como `hook_error`; no `handle_request` a resposta final e reescrita pelo handler de erro (`hook_error`, 500)
-- hook `before_request`/`before_render` que retorna `true` deixando `200` e corpo vazio: `403` (fail-closed), com os hooks `after_request` ainda executando (security headers presentes)
+- hooks `before_request` rodam antes do middleware global: um stop de hook pula todo o middleware
+- hook `before_request`/`before_render` que retorna `true` deixando `200` e corpo vazio: `403` (fail-closed); use `204` para corpo vazio intencional
 - middleware global com excecao: a cadeia interrompe e o erro e registrado como `middleware_error`
 - middleware de grupo com excecao: o wrapper roda sob `pcall`, audita `group_middleware_error` e propaga a falha (500 seguro)
 - middleware de seguranca deve sempre preencher `res.status` e `res.body` antes do short-circuit; caso contrario a resposta vira `403` (fail-closed)
+- a cadeia e os hooks `after_request` rodam em toda resposta; um hook de `after_request` nunca e interrompido (headers de seguranca sempre aplicados)
+- erro de upload: corpo `Payload too large` (413) ou `Invalid upload` (4xx); o motivo cru vai para `details` (apenas em dev) e para a auditoria
+- resposta com nome/valor de header invalido (CR/LF/NUL): `response_to_cgi` responde `500` generico e audita `response_header_rejected`
 
 ## Praticas corretas
 - Nao devolver `message` de banco, stack trace ou caminho de arquivo ao cliente.

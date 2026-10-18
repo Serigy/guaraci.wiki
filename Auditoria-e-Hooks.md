@@ -45,6 +45,8 @@ Outros limites:
 - upload bloqueado (`file_upload_blocked`)
 - path de rota recusado (`route_path_refused`)
 - erro em middleware de grupo (`group_middleware_error`)
+- header de resposta invalido (`response_header_rejected`)
+- falha ao gravar o store de rate-limit (`rate_limit_store_failed`)
 - query SQL recusada (`Query bloqueada por politica SQL segura`)
 - erro de driver (`Erro de execucao no driver`)
 - eventos Dataware: `dataware_create`, `dataware_update`, `dataware_delete`, `dataware_tenant_violation`
@@ -80,7 +82,7 @@ hooks.register_default_hooks({
 - a partir desta versao, `require("hooks.security_headers")` e usado como fallback quando o arquivo nao existe no cwd
 - se nada carregar: `500` com `default_hook_load_error`
 
-Headers injetados: `X-Frame-Options`, `X-Content-Type-Options`, `Strict-Transport-Security`, `Content-Security-Policy`.
+Headers injetados: `X-Frame-Options`, `X-Content-Type-Options`, `Strict-Transport-Security`, `Content-Security-Policy`. O estagio `after_request` roda em toda resposta (sucesso, `404`, `500`, erro de upload e short-circuits) e nao pode ser interrompido por hook de usuario.
 
 ## Diferenca entre hooks e middleware_chain
 - `hooks`: API legada, ordem de registro, tres estagios, usada pelo fluxo de template

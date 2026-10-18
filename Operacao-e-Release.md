@@ -32,7 +32,7 @@ Pipelines:
 - `.github/workflows/release.yml` (manual): valida a versao semver, roda CI e validacao do rockspec, cria a tag, gera os pacotes, cria a GitHub Release, publica no LuaRocks quando `publish_luarocks` e verdadeiro e commita o rockspec versionado em `rockspecs/`.
 - `.github/workflows/openwiki-update.yml`: atualizacao diaria do indice OpenWiki; exige o secret `OPENAI_API_KEY`.
 
-O LuaRocks e o canal de instalacao/atualizacao; a CLI nao se auto-atualiza.
+O LuaRocks e o canal de instalacao/atualizacao; a CLI nao se auto-atualiza. `luarocks test` executa `lua tests/run_all.lua`, e a descricao do rockspec documenta o suporte a LuaJIT 2.1 via shims.
 
 ## Checklist pre-release
 1. Testes verdes em Lua 5.4 e smoke verde

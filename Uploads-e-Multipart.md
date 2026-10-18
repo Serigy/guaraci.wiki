@@ -10,7 +10,7 @@ Processar `multipart/form-data` com validacao de tipo/tamanho, armazenamento con
 4. o request recebe `form_data`, `body_table` e `files`
 5. ao final do request, `file_manager.cleanup_request(context_id)` remove os arquivos gravados
 
-Falha de parsing ou de validacao vira `req.upload_error`; `handle_request` responde `413` para `file_too_large`/`payload_too_large` e `400` para os demais casos.
+Falha de parsing ou de validacao vira `req.upload_error`; `handle_request` responde `413 Payload too large` para `file_too_large`/`payload_too_large` e `400 Invalid upload` para os demais casos. O motivo cru fica em `details` apenas em dev e no log de auditoria.
 
 ## Parser (`multipart`)
 - `multipart.is_multipart(content_type)`
@@ -48,10 +48,11 @@ Provedor local:
 
 ```lua
 local file_storage = require("file_storage")
-local provider = file_storage.new_local({ root_dir = "uploads" })
+local provider = file_storage.new_local({ root_dir = os.getenv("GUARACI_UPLOAD_DIR") or "uploads" })
 ```
 
-- grava em `<root_dir>/<id>_<nome_seguro>`
+- grava em `<root_dir>/<id>_<nome_seguro>`, com `id` gerado por `guaraci_random` (`/dev/urandom` ou fallback semeado)
+- o registry padrao usa `GUARACI_UPLOAD_DIR` como `root_dir` (padrao `uploads`)
 - `provider:put(file)` -> `id, meta`
 - `provider:get(id)`, `provider:delete(id)`, `provider:clear()`
 - `file_storage.new_registry(provider)` permite trocar o provedor ativo com `set_provider`/`use`

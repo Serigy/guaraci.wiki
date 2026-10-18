@@ -55,9 +55,10 @@ Diretriz:
 - URL perigosa em `URL_ATTR` bloqueia com erro seguro.
 
 ## Contrato de short-circuit (fail-closed)
-- Um middleware ou hook `before_*` que retorna `true` deve definir `res.status` e `res.body` explicitamente.
+- Um middleware ou hook `before_*` que retorna `true` deve definir `res.status` e `res.body` explicitamente; use `204` para corpo vazio intencional (health check).
 - Se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed), na cadeia global, nos middlewares de grupo e nos hooks `before_request`/`before_render`.
-- Short-circuits e stops de hook ainda executam os hooks `after_request`, entao os security headers aparecem em `403`/`429`.
+- Hooks `before_request` rodam antes do middleware global; um stop de hook pula todo o middleware.
+- Os security headers de `after_request` rodam em **toda** resposta (inclusive `404`, `500`, erros de upload e short-circuits) e nao podem ser interrompidos por hook de usuario nem por falha anterior.
 - Middlewares de grupo rodam sob `pcall`; erro e auditado como `group_middleware_error`.
 - Caminhos recusados pelo roteador explicito (traversal, barra invertida, NUL, inclusive percent-encoded) geram o evento `route_path_refused` e terminam em `404`.
 
@@ -87,11 +88,14 @@ guaraci.use(guaraci.middleware_csrf({
 guaraci.use(guaraci.middleware_ratelimit({
 	window_seconds = 60,
 	max_requests = 100,
-	trusted_proxy = false -- true apenas atras de proxy reverso confiavel
+	client_ip_header = "x-forwarded-for", -- ou "x-real-ip"; sem isso usa req.remote_addr
+	trusted_hops = 1 -- conta da direita; o salto adicionado pelo proxy confiavel
 }), "ratelimit", 30)
 ```
 
-A identidade padrao e `req.remote_addr`, preenchido pelo adapter CGI (`REMOTE_ADDR`) e pelo dev server (peer do socket). Os headers `X-Forwarded-For` e `X-Real-Ip` sao controlados pelo cliente e so contam com `trusted_proxy = true`; nesse modo `X-Real-Ip` tem prioridade e, sem ele, vale o token mais a direita de `X-Forwarded-For` (o salto do proxy confiavel), nunca o primeiro. **Atras de um proxy reverso sem essa opcao, todos os clientes compartilham o bucket do proxy** (o limite vira global).
+A identidade padrao e `req.remote_addr`, preenchido pelo adapter CGI (`REMOTE_ADDR`) e pelo dev server (peer do socket). `X-Forwarded-For`/`X-Real-Ip` sao controlados pelo cliente: declare o proxy com `client_ip_header` e `trusted_hops` (ou o alias `trusted_proxy = true` = XFF com 1 hop) e entao vale a N-esima entrada da direita, nunca o primeiro token. **Atras de um proxy reverso sem essa declaracao, todos os clientes compartilham o bucket do proxy** (o limite vira global).
+
+Em CGI cada request e um processo novo: o middleware usa o arquivo `guaraci_ratelimit.db` (`ratelimit_store.file`) quando `GATEWAY_INTERFACE`, `store_path` ou `GUARACI_RATELIMIT_STORE` estao definidos; um `store` injetado tem prioridade. A escrita e atomica e a contagem e aproximada sob concorrencia. Store em memoria dentro de CGI emite um aviso unico no stderr. O container define `GUARACI_RATELIMIT_STORE=/app/logs/ratelimit.db`.
 
 ## Praticas corretas
 - Tratar qualquer origem nao permitida como negada por padrao.
@@ -109,8 +113,11 @@ Mitigacao: padronizar geracao e rotacao de token no fluxo de autenticacao.
 3. Politica CORS permissiva por erro de configuracao.
 Mitigacao: usar allow-list fechada por ambiente e revisar em deploy.
 
-4. Rate-limit atras de proxy reverso sem `trusted_proxy = true` agrupa todos os clientes no bucket do proxy.
-Mitigacao: habilitar `trusted_proxy` somente quando o proxy e confiavel (e ele sobrescreve os headers encaminhados) ou balancear limites por instancia.
+4. Rate-limit atras de proxy reverso sem `client_ip_header`/`trusted_hops` declara todos os clientes no bucket do proxy.
+Mitigacao: declarar o proxy somente quando ele sobrescreve os headers encaminhados; em CGI, usar o store em arquivo (ou um `store` proprio) para nao zerar contadores.
+
+5. Injecao de header na resposta.
+Mitigacao: `response_to_cgi` rejeita nomes/valores invalidos (CR/LF/NUL) com `500` generico e evento `response_header_rejected`.
 
 ## Selo final
 Ver [[Selo-de-Conformidade]].

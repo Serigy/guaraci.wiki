@@ -24,7 +24,7 @@ Os parametros `:nome` de rotas explicitas chegam no terceiro argumento do handle
 
 Caminhos de rota explicita que contenham `..`, barra invertida ou NUL (inclusive percent-encoded) sao recusados, caem no fallback/`404` e geram o evento de auditoria `route_path_refused`.
 
-Um `context_id` vindo do cliente so e aceito quando casa com `^[%w%-_@]{8,64}$` (o `@` cobre ids do Apache `mod_unique_id`). As fontes sao checadas nesta ordem: header `X-Request-Id`, `REQUEST_ID`, `UNIQUE_ID`; sem candidato valido o core gera um id.
+Um `context_id` vindo do cliente so e aceito quando casa com `^[%w%-_@]{8,64}$` (o `@` cobre ids do Apache `mod_unique_id`). A precedencia e `REQUEST_ID` do servidor, depois `UNIQUE_ID`, depois o header `X-Request-Id`; o valor do cliente que nao vence fica em `req.client_request_id`. Sem candidato valido o core gera um id com `guaraci_random`.
 
 Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados.
 
@@ -47,7 +47,8 @@ local res = guaraci.handle_request(raw_req, opts)
   form_data = {},     -- campos de formulario (urlencoded ou multipart)
   files = {},         -- uploads ja processados pelo file_manager
   params = {},        -- disponivel para adapters customizados (rotas usam ctx.params)
-  context_id = nil,   -- X-Request-Id/REQUEST_ID/UNIQUE_ID validos ou gerado automaticamente
+  context_id = nil,   -- REQUEST_ID/UNIQUE_ID/X-Request-Id validos ou gerado automaticamente
+  client_request_id = nil, -- X-Request-Id valido que nao venceu a precedencia
   remote_addr = nil,  -- IP do cliente (REMOTE_ADDR no CGI, peer no dev server)
   upload_error = nil  -- erro de upload detectado pelo adapter
 }
@@ -156,7 +157,7 @@ guaraci.use(guaraci.middleware_cors({
 }), "cors", 10)
 ```
 
-Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` faz short-circuit e **deve definir `res.status` e `res.body` explicitamente**. Se deixar o `200` vazio padrao, a cadeia muda para `403` (fail-closed), tanto na cadeia global quanto no wrapper de grupo. Short-circuits globais ainda executam os hooks `after_request`, entao os security headers aparecem em respostas `403`/`429`. O mesmo vale para hooks `before_request`/`before_render` que retornam `true`: se deixarem status `200` e corpo vazio, a resposta vira `403` e os hooks `after_request` tambem rodam. Middlewares de grupo rodam sob `pcall`: erro e auditado como `group_middleware_error` e propagado como falha do request.
+Prioridade maior executa primeiro (padrao 50). Hooks `before_request` rodam **antes** do middleware global, entao um stop de hook (que pula todo o middleware) ignora ate middlewares de prioridade maior. Um middleware ou hook `before_*` que retorna `true` faz short-circuit e **deve definir `res.status` e `res.body` explicitamente**; para respostas vazias intencionais (health check) use `204`, porque o `200` vazio padrao vira `403` (fail-closed) na cadeia global, no wrapper de grupo e nos hooks. A cadeia e os hooks `after_request` (security headers) rodam em **toda** resposta — sucesso, `404`, `500`, erro de upload e qualquer short-circuit — e um hook de `after_request` nao pode ser interrompido por retorno `true` nem por falha de hook/middleware anterior. Middlewares de grupo rodam sob `pcall`: erro e auditado como `group_middleware_error` e propagado como falha do request.
 
 ### CORS (`middleware_cors`)
 - `allowed_origins`: lista de origens permitidas (vazia = nao bloqueia)
@@ -177,12 +178,12 @@ Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` 
 ### Rate-limit (`middleware_ratelimit`)
 - `window_seconds`: padrao 60
 - `max_requests`: padrao 100
-- `trusted_proxy`: padrao `false`
-- a identidade padrao e `req.remote_addr` (preenchido pelo adapter CGI a partir de `REMOTE_ADDR` e pelo dev server a partir do peer)
-- `X-Forwarded-For` e `X-Real-Ip` so sao considerados quando `trusted_proxy = true`; atras de um proxy reverso sem essa opcao todos os clientes compartilham o bucket do proxy
-- com `trusted_proxy = true`, `X-Real-Ip` tem prioridade; senao vale o token **mais a direita** de `X-Forwarded-For` (o salto adicionado pelo proxy confiavel), nunca o primeiro token controlado pelo cliente
-- excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`)
-- caveat: o estado vive no processo; cada requisicao CGI recomeca o bucket
+- `client_ip_header`: header confiavel para a identidade (`"x-forwarded-for"`, padrao, ou `"x-real-ip"`); sem ele usa `req.remote_addr` (preenchido pelo adapter CGI a partir de `REMOTE_ADDR` e pelo dev server a partir do peer)
+- `trusted_hops`: padrao 1; vale a N-esima entrada contada da direita de `X-Forwarded-For`, o salto adicionado pelo proxy confiavel (nunca o primeiro token, controlado pelo cliente)
+- `trusted_proxy = true`: alias para `client_ip_header = "x-forwarded-for"` com 1 hop
+- `store`, `store_path`, `GUARACI_RATELIMIT_STORE`: backend de contadores. Em CGI (`GATEWAY_INTERFACE` definido), com `store_path` ou `GUARACI_RATELIMIT_STORE`, o middleware usa `ratelimit_store.file` (escrita atomica; contagem aproximada sob concorrencia); um `store` injetado tem prioridade
+- store em memoria dentro de CGI emite um aviso unico no stderr (contadores zerariam a cada request); `guaraci dev` mantem os contadores no processo do servidor
+- excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`); falha ao gravar o store e auditada como `rate_limit_store_failed` e nao bloqueia todos os clientes
 
 ## Contexto request-scoped
 
@@ -220,7 +221,7 @@ local ok, err = guaraci.init_dataware_sqlite({
 })
 ```
 
-Conexoes e statements do `lsqlite3` sao userdata; o driver aceita table ou userdata. Sem `lsqlite3` o retorno e `nil, "sqlite_module_not_available"`.
+Conexoes e statements do `lsqlite3` sao userdata; o driver aceita table ou userdata. Sem `lsqlite3` o retorno e `nil, "sqlite_module_not_available"`. Uploads usam `GUARACI_UPLOAD_DIR` como raiz (padrao `uploads`).
 
 ## Validacao e bind
 
@@ -259,7 +260,11 @@ guaraci.reset_error_handler()
 - em `prod`, status >= 500 viram `Internal Error` e detalhes sao omitidos; em `dev`, `details` e exposto
 - `handle_request` usa `opts.error_handler`, depois `error_handler.create_default({ env = opts.env })` e por fim o handler global
 - o formato do corpo e negociado pelo header `Accept`: JSON (padrao), XML ou HTML
-- falha do proprio handler cai no fallback `error_handler_failure` com status 500
+- falha do proprio handler cai no fallback `error_handler_failure` com status 500; uma excecao do handler customizado nao escapa do `handle_request` (resposta 500 generica) e o cleanup sempre roda
+- os security headers de `after_request` sao aplicados a toda resposta, inclusive `404`, `500`, erro de upload e short-circuits
+- `response_to_cgi` recusa nomes/valores de header invalidos (CR/LF/NUL): responde `500` generico e audita `response_header_rejected`
+- erro de upload responde `Payload too large` (413) ou `Invalid upload` (4xx) no corpo; o motivo cru fica em `details` (apenas em dev) e no log de auditoria
+- ids de request/contexto e nomes de arquivo de upload usam `guaraci_random` (`/dev/urandom` com fallback semeado)
 
 Codigos internos do pipeline: `default_hook_load_error`, `upload_error`, `hook_error`, `middleware_error`, `route_invalid_path`, `route_not_found`, `template_read_error`, `template_compile_error`, `template_render_error`, `unhandled_exception`.
 
@@ -273,6 +278,8 @@ guaraci.debug_middlewares() -- { before_request = {...}, before_render = {...}, 
 ## Modulos de suporte
 
 - `guaraci_io`: fabrica de req/res (req somente leitura, `res.json`)
+- `guaraci_random`: bytes/hex/int imprevisiveis (`/dev/urandom` ou fallback semeado)
+- `ratelimit_store`: stores de contadores (`memory`, `file` com rename atomico)
 - `parser`: compilacao de `.gc` para Lua
 - `sandbox`: execucao isolada do template
 - `router`: roteador de file-system (fallback)
