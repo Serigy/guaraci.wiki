@@ -19,6 +19,6 @@
 - Em erro de hook, mantenha resposta segura e auditada.
 
 ## Operacao
-- Rode `lua tests/run_all.lua` antes de publicar.
-- Rode `lua scripts/smoke_cgi.lua` para check end-to-end.
+- Rode `lua5.4 tests/run_all.lua` antes de publicar.
+- Rode `lua5.4 scripts/smoke_cgi.lua` para check end-to-end.
 - Mantenha logs protegidos por ACL no ambiente.

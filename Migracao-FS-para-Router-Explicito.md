@@ -17,7 +17,7 @@ O roteador de file-system continua disponivel como fallback. A partir desta vers
 
 2. Zero-magic no roteamento
 - Rotas sao declaradas explicitamente em codigo.
-- Parametros sao parte do contrato (`req.params`) e nao inferidos por heuristica.
+- Parametros sao parte do contrato (`ctx.params`, terceiro argumento do handler) e nao inferidos por heuristica.
 
 3. Seguranca por construcao
 - Menos acoplamento a path de arquivo reduz superficie de traversal acidental.
@@ -44,8 +44,8 @@ router.get("/health", function(req, res)
   return res.json({ ok = true }, 200)
 end)
 
-router.get("/users/:id", function(req, res)
-  local id = req.params.id
+router.get("/users/:id", function(req, res, ctx)
+  local id = ctx.params.id
   return res.json({ id = id })
 end)
 ```
@@ -56,8 +56,8 @@ Use grupos para separar concerns de autenticacao, auditoria e politicas de acess
 ```lua
 local api = guaraci.group("/api/v1")
 
-api.get("/orders/:id", function(req, res)
-  return res.json({ order_id = req.params.id }, 200)
+api.get("/orders/:id", function(req, res, ctx)
+  return res.json({ order_id = ctx.params.id }, 200)
 end)
 ```
 
@@ -78,7 +78,7 @@ guaraci.use(function(req, res)
 end, "auth_guard", 20)
 ```
 
-Middlewares de grupo (`api.use`) ficam registrados no grupo, mas ainda nao sao executados automaticamente pelo pipeline; use a cadeia global ou um middleware que consulte `req.path`.
+Middlewares de grupo (`api.use`) sao executados pelo wrapper do grupo antes do handler, em prioridade decrescente; retornar `true` faz short-circuit e pula o handler. Use a cadeia global (`guaraci.use`) para regras que valem tambem no fallback de file-system.
 
 ### Passo 5: validar nao regressao
 Execute os testes automatizados e inclua casos especificos de rotas migradas.

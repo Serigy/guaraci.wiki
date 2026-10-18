@@ -48,7 +48,7 @@ local ok, errors = guaraci.validate(payload, schema, { max_payload_bytes = 1024 
 - limite padrao de payload: 1 MB (JSON serializado)
 - retorno: `true` ou `nil, errors`
 
-Cada erro tem `{ field, code, message }`. Codigos: `required`, `invalid_type`, `min_violation`, `max_violation`, `invalid_email`, `invalid_pattern`, `invalid_enum`, `payload_too_large`, `invalid_payload`, `invalid_schema`.
+Cada erro tem `{ field, code, message }`. Codigos de campo: `required`, `invalid_type`, `min_violation`, `max_violation`, `invalid_email`, `invalid_pattern`, `invalid_enum`. Codigos estruturais: `invalid_payload`, `payload_too_large`, `schema_must_be_table`, `invalid_schema_field`, `invalid_schema_rule`, `invalid_rule` (estes ultimos chegam em `_schema`).
 
 ## Bind a partir do request
 ```lua

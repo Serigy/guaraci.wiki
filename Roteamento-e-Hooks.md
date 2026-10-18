@@ -11,13 +11,12 @@ O Guaraci tem dois roteadores e um pipeline de middlewares/hooks:
 
 A partir desta versao, `handle_request` executa:
 
-1. cadeia global de middlewares (`middleware_chain`, estagio `before_request`, prioridade decrescente)
-2. `router_v2.match(method, path)`
-3. fallback para o roteador de file-system (`router.resolve_or_404`) quando nenhuma rota explicita casa
+1. hooks `before_request` e cadeia global de middlewares (`middleware_chain`, estagio `before_request`, prioridade decrescente)
+2. `router_v2.match(method, path)`, apenas para caminhos seguros
+3. se uma rota explicita casar, os middlewares do grupo rodam e depois o handler recebe `(req, res, context)`
+4. se nenhuma rota casar, fallback para o roteador de file-system (`router.resolve_or_404`)
 
-Se uma rota explicita casa, o handler recebe `(req, res, context)` e devolve a resposta. Se nao casa, o fluxo de template continua com `before_render`, `parser.compile`, `sandbox.render_template` e `after_request`.
-
-Antes desta versao, apenas o roteador de file-system era despachado; `router_v2`, grupos e `middleware_chain` ficavam registrados sem executar.
+Rotas explicitas recusam caminhos com `..`, barra invertida ou NUL, inclusive quando percent-encoded; esses caminhos nao casam e seguem para o fallback/`404`. O fluxo de template continua com `before_render`, `parser.compile`, `sandbox.render_template` e `after_request`; a cadeia e os hooks `after_request` rodam tambem para rotas explicitas.
 
 ## Roteamento de file-system (`router`)
 Controles de seguranca mantidos:
@@ -32,7 +31,7 @@ Capacidades principais:
 - binding por metodo (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`)
 - parametros com `:nome`, compilados para `([^/]+)`
 - trecho de padrao Lua entre chaves, por exemplo `/articles/{[0-9]+}`
-- parametros extraidos em `req.params`
+- parametros extraidos em `ctx.params`, o terceiro argumento do handler
 - nome de rota para debug (`router.debug_routes()`)
 
 Exemplo:
@@ -41,8 +40,8 @@ Exemplo:
 local guaraci = require("guaraci")
 local router = guaraci.router()
 
-router.get("/users/:id", function(req, res)
-  return res.json({ id = req.params.id }, 200)
+router.get("/users/:id", function(req, res, ctx)
+  return res.json({ id = ctx.params.id }, 200)
 end)
 
 router.post("/users", function(req, res)
@@ -58,16 +57,16 @@ Use `guaraci.group(prefix)` para organizar dominios de API:
 ```lua
 local api = guaraci.group("/api/v1")
 
-api.get("/orders/:id", function(req, res)
-  return res.json({ order_id = req.params.id }, 200)
+api.get("/orders/:id", function(req, res, ctx)
+  return res.json({ order_id = ctx.params.id }, 200)
 end)
 ```
 
 - o prefixo e normalizado (barra inicial, sem barra final)
-- `group.use(fn, name, priority)` guarda middlewares no escopo do grupo
+- `group.use(fn, name, priority)` registra middlewares no escopo do grupo
+- o wrapper do grupo executa esses middlewares antes do handler, em prioridade decrescente e depois por nome; `true` faz short-circuit e pula o handler
 - `group.get_middlewares()`, `group.get_routes()`, `group.info()` expoem o estado
 - `route_group.subgroup(parent, sub_prefix)` compoe prefixos
-- hoje o pipeline executa apenas a cadeia global; middlewares de grupo ainda nao sao executados automaticamente
 
 ## Middleware chain
 Estagios suportados:
@@ -117,7 +116,7 @@ API:
 - Retornar `true` encerra o estagio.
 - Se o hook nao definir `res.status`, o padrao e `403`; o body padrao e `<h1>403 Forbidden</h1>` (ou `<h1>401 Unauthorized</h1>` para 401).
 - O hook que bloqueia deve definir `res.status`, headers e body.
-- Erro em hook gera `500` com `hook_error` e body `Erro interno.`.
+- Erro em hook: `run_stage` marca a resposta como `500` e retorna `hook_error`; dentro de `handle_request` o handler de erro reescreve o body com o codigo `hook_error`.
 
 ### Hooks padrao e security headers
 `hooks.register_default_hooks(opts)` registra o hook de headers no estagio `after_request`:
@@ -147,13 +146,13 @@ O hook padrao injeta:
 1. registro dos hooks padrao (quando habilitado)
 2. validacao de `upload_error`
 3. hooks `before_request` e cadeia global de middlewares (`before_request`)
-4. `router_v2.match` -> handler, ou fallback de file-system
-5. hooks `before_render` e `parser` + `sandbox` (fluxo de template)
-6. hooks `after_request` e cleanup de uploads
+4. `router_v2.match` -> middlewares do grupo -> handler, ou fallback de file-system
+5. hooks `before_render`, cadeia `before_render`, `parser` + `sandbox` (fluxo de template)
+6. cadeia `after_request`, hooks `after_request` e cleanup de uploads
 
 ## Decisoes tecnicas
 1. Metodo HTTP explicito para reduzir ambiguidades.
-2. Parametros de rota em contrato formal (`req.params`).
+2. Parametros de rota em contrato formal (`ctx.params`).
 3. Prioridade de middleware para ordem deterministica.
 4. Fallback de file-system preservado para migracao gradual.
 

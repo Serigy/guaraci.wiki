@@ -43,9 +43,9 @@ Exemplo minimo de rota:
 local guaraci = require("guaraci")
 local router = guaraci.router()
 
-router.get("/users/:id", function(req, res)
+router.get("/users/:id", function(req, res, ctx)
   return res.json({
-    user_id = req.params.id
+    user_id = ctx.params.id
   }, 200)
 end)
 ```
@@ -95,7 +95,7 @@ guaraci.use(guaraci.middleware_ratelimit({
 
 ## 6) Rodar via CGI (referencia)
 ```bash
-lua scripts/smoke_cgi.lua
+lua5.4 scripts/smoke_cgi.lua
 ```
 
 ## 7) Bootstrap via CDN no template
@@ -112,5 +112,5 @@ No `.gc`, adicione HTML estatico normal:
 - Execute a suite local apos alterar rotas/middlewares:
 
 ```bash
-lua tests/run_all.lua
+lua5.4 tests/run_all.lua
 ```

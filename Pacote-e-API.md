@@ -13,15 +13,18 @@ Todo acesso passa por `handle_request` ou pelas fabricas de roteamento, middlewa
 
 ## Ordem de despacho
 
-A partir desta versao (integracao do `router_v2` no core), uma requisicao segue:
+A partir desta versao, uma requisicao segue:
 
-1. cadeia global de middlewares (`middleware_chain`, estagio `before_request`, prioridade decrescente)
-2. `router_v2.match(method, path)`
-3. se nenhuma rota explicita casar, fallback para o roteador de file-system (`router.resolve_or_404`)
+1. hooks `before_request` e cadeia global de middlewares (`middleware_chain`, estagio `before_request`, prioridade decrescente)
+2. `router_v2.match(method, path)` para caminhos seguros
+3. se uma rota explicita casar, os middlewares do grupo (quando houver) rodam e depois o handler recebe `(req, res, context)`
+4. se nenhuma rota casar, fallback para o roteador de file-system (`router.resolve_or_404`), seguido de `before_render`, `parser.compile`, `sandbox.render_template` e `after_request`
 
-Quando uma rota explicita casa, o handler recebe `(req, res, context)` e devolve a resposta; os parametros `:nome` ficam em `req.params`. Quando nao casa, o fluxo de template continua: `before_render`, `parser.compile`, `sandbox.render_template`, `after_request`.
+Os parametros `:nome` de rotas explicitas chegam no terceiro argumento do handler: `ctx.params.nome`. A cadeia `after_request` e os hooks `after_request` rodam tambem para rotas explicitas.
 
-Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados. Os hooks de `before_request`, `before_render` e `after_request` continuam suportados no fluxo de template.
+Caminhos de rota explicita que contenham `..`, barra invertida ou NUL (inclusive percent-encoded) sao recusados e caem no fallback/`404`.
+
+Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados.
 
 ## Entrada principal
 
@@ -41,7 +44,7 @@ local res = guaraci.handle_request(raw_req, opts)
   body_table = nil,   -- payload estruturado para bind/validacao
   form_data = {},     -- campos de formulario (urlencoded ou multipart)
   files = {},         -- uploads ja processados pelo file_manager
-  params = {},        -- preenchido pelo router_v2
+  params = {},        -- disponivel para adapters customizados (rotas usam ctx.params)
   context_id = nil,   -- gerado automaticamente quando ausente
   upload_error = nil  -- erro de upload detectado pelo adapter
 }
@@ -54,6 +57,7 @@ O `req` entregue ao pipeline e somente leitura: escrever em qualquer campo gera 
 - `templates_root`: raiz dos templates (padrao do roteador: `views`)
 - `base_response`: resposta inicial (`status`, `headers`, `body`)
 - `error_handler`: handler de erro pontual, sobrepoe o global
+- `env`: `"dev"` expoe detalhes de erro (o dev server usa esse valor); sem ele, o handler le `GUARACI_ENV` a cada request
 - `escape`: funcao de escape customizada (padrao `guaraci.escape_html`)
 - `template_mode`: `html` (padrao) ou `text`
 - `template_api`: valores legados expostos ao template
@@ -115,14 +119,14 @@ router.get("/health", function(req, res)
   return res.json({ ok = true }, 200)
 end)
 
-router.post("/users", function(req, res)
-  return res.json({ created = true }, 201)
+router.get("/users/:id", function(req, res, ctx)
+  return res.json({ id = ctx.params.id }, 200)
 end)
 ```
 
 Verbos disponiveis: `get`, `post`, `put`, `patch`, `delete`, `head`. Todos delegam a `router.register(method, pattern, handler, name)`.
 
-- `:nome` vira grupo de captura `([^/]+)` e chega em `req.params.nome`
+- `:nome` vira grupo de captura `([^/]+)` e chega em `ctx.params.nome` (terceiro argumento do handler)
 - trecho entre chaves (`{[0-9]+}`) vira grupo de captura com o padrao Lua indicado
 - rotas sao armazenadas por metodo HTTP
 - utilitarios: `router.match(method, path)`, `router.get_routes(method)`, `router.count()`, `router.debug_routes()`, `router.clear()`
@@ -132,12 +136,12 @@ Verbos disponiveis: `get`, `post`, `put`, `patch`, `delete`, `head`. Todos deleg
 ```lua
 local api = guaraci.group("/api/v1")
 
-api.get("/users/:id", function(req, res)
-  return res.json({ id = req.params.id }, 200)
+api.get("/users/:id", function(req, res, ctx)
+  return res.json({ id = ctx.params.id }, 200)
 end)
 ```
 
-`group.use(fn, name, priority)` guarda middlewares no escopo do grupo (consultaveis por `group.get_middlewares()`). O `handle_request` executa a cadeia global registrada por `guaraci.use`; middlewares de grupo ainda nao sao executados automaticamente no pipeline.
+`group.use(fn, name, priority)` registra middlewares no escopo do grupo (consultaveis por `group.get_middlewares()`). O wrapper do grupo executa esses middlewares antes do handler, em prioridade decrescente e depois por nome; retornar `true` faz short-circuit e pula o handler. A cadeia global registrada por `guaraci.use` roda antes e tambem protege o fallback de file-system.
 
 ## Middlewares
 
@@ -210,7 +214,7 @@ local ok, err = guaraci.init_dataware_sqlite({
 })
 ```
 
-Sem `lsqlite3` o retorno e `nil, "sqlite_module_not_available"`.
+Conexoes e statements do `lsqlite3` sao userdata; o driver aceita table ou userdata. Sem `lsqlite3` o retorno e `nil, "sqlite_module_not_available"`.
 
 ## Validacao e bind
 
@@ -245,12 +249,13 @@ guaraci.reset_error_handler()
 ```
 
 - o handler recebe `(err, { req, res, opts })` e devolve `{ status, headers, body }`
-- o handler global e criado com `env = "prod"`; nesse modo, status >= 500 viram `Internal Error` e detalhes sao omitidos
-- `error_handler.create_default({ env = "dev" })` expoe `details` para status >= 500; `GUARACI_ENV` so e consultado quando o handler e criado sem `env`
+- o ambiente e resolvido a cada request: `opts.env` quando presente, senao `GUARACI_ENV`, senao `prod`
+- em `prod`, status >= 500 viram `Internal Error` e detalhes sao omitidos; em `dev`, `details` e exposto
+- `handle_request` usa `opts.error_handler`, depois `error_handler.create_default({ env = opts.env })` e por fim o handler global
 - o formato do corpo e negociado pelo header `Accept`: JSON (padrao), XML ou HTML
 - falha do proprio handler cai no fallback `error_handler_failure` com status 500
 
-Codigos internos do pipeline: `default_hook_load_error`, `upload_error`, `hook_error`, `route_invalid_path`, `route_not_found`, `template_read_error`, `template_compile_error`, `template_render_error`, `unhandled_exception`.
+Codigos internos do pipeline: `default_hook_load_error`, `upload_error`, `hook_error`, `middleware_error`, `route_invalid_path`, `route_not_found`, `template_read_error`, `template_compile_error`, `template_render_error`, `unhandled_exception`.
 
 ## Helpers de debug
 

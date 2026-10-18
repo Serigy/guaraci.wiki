@@ -100,4 +100,4 @@ Mitigacao: padronizar geracao e rotacao de token no fluxo de autenticacao.
 Mitigacao: usar allow-list fechada por ambiente e revisar em deploy.
 
 ## Selo final
-Ver `[[Selo-de-Conformidade]]`.
+Ver [[Selo-de-Conformidade]].

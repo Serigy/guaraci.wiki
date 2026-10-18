@@ -38,7 +38,7 @@ Padroes:
 
 Regras de nome:
 - rejeita NUL byte, `..`, barra inicial, nome com mais de 255 caracteres
-- aceita apenas `[a-zA-Z0-9._%-/]`
+- aceita apenas letras, digitos, ponto, underscore, hifen e barra; `%` nao e permitido
 - normaliza `\\` para `/`
 
 Codigos: `invalid_filename`, `path_traversal`, `filename_too_long`, `invalid_filename_chars`, `invalid_file`, `invalid_file_size`, `file_too_large`, `mime_not_allowed`, `payload_too_large`.
@@ -56,7 +56,7 @@ local provider = file_storage.new_local({ root_dir = "uploads" })
 - `provider:get(id)`, `provider:delete(id)`, `provider:clear()`
 - `file_storage.new_registry(provider)` permite trocar o provedor ativo com `set_provider`/`use`
 
-O diretorio e criado com `mkdir -p` no primeiro uso.
+O diretorio e criado com `mkdir -p` quando o modulo `file_manager` e carregado (o registry padrao e construido no topo do modulo), nao no primeiro upload.
 
 ## Gerenciador (`file_manager`)
 ```lua

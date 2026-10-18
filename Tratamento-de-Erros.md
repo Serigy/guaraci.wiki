@@ -13,6 +13,7 @@ Falhas esperadas recebem codigos proprios:
 | `default_hook_load_error` | 500 | hook padrao de security headers nao carregou |
 | `upload_error` | 400/413 | multipart invalido ou arquivo grande demais |
 | `hook_error` | 500 | excecao em hook de qualquer estagio |
+| `middleware_error` | 500 | excecao em middleware de `before_request`/`after_request` |
 | `route_invalid_path` | 404 | path invalido no roteador de file-system |
 | `route_not_found` | 404 | template/rota inexistente |
 | `template_read_error` | 500 | falha de leitura do template |
@@ -69,9 +70,9 @@ Exemplo XML:
 ```
 
 ## Ambiente
-O handler global do core e criado com `env = "prod"`. Nesse modo detalhes nunca aparecem.
+O ambiente e resolvido a cada request, no momento em que o handler trata o erro: `opts.env` quando presente (o dev server passa `"dev"`), senao `GUARACI_ENV`, senao `prod`. Em `prod`, detalhes nunca aparecem; em `dev`, `details` e exposto para status >= 500.
 
-`error_handler.current_env` consulta `config.env`; se estiver vazio, consulta `GUARACI_ENV`; o padrao e `prod`. Como o core passa `env = "prod"` explicitamente, definir `GUARACI_ENV=dev` sozinho nao altera o handler global. Para ver detalhes, injete um handler:
+O handler global nao fixa ambiente. Para expor detalhes sem variavel de ambiente, injete um handler:
 
 ```lua
 local guaraci = require("guaraci")
@@ -80,7 +81,9 @@ local error_handler = require("error_handler")
 guaraci.set_error_handler(error_handler.create_default({ env = "dev" }))
 ```
 
-`guaraci.reset_error_handler()` volta ao handler de producao.
+`guaraci.reset_error_handler()` volta ao handler global, que tambem resolve o ambiente a cada request.
+
+Precedencia em `handle_request`: `opts.error_handler`, depois `error_handler.create_default({ env = opts.env })` quando `opts.env` e string, por fim o handler global.
 
 ## Handler customizado
 
