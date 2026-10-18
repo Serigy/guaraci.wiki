@@ -4,16 +4,16 @@
 Padronizar a migracao do roteamento baseado em file-system para o router explicito do Guaraci, com foco em previsibilidade, observabilidade e seguranca.
 
 ## Contexto tecnico
-A camada antiga baseada em resolucao por arquivo foi mantida em modo deprecado para reduzir risco de ruptura, enquanto o router explicito introduz:
+O roteador de file-system continua disponivel como fallback. A partir desta versao, `handle_request` executa a cadeia global de middlewares, tenta `router_v2.match` e so entao recorre ao file-system. O router explicito traz:
 - binding formal de metodo HTTP
 - extracao de parametros de rota (`:id`)
-- grupos de rota com middlewares por escopo
+- grupos de rota com prefixo e middlewares por escopo
 - fluxo mais auditavel (menos comportamento implicito)
 
 ## Decisoes tecnicas
 1. Compatibilidade primeiro
-- O comportamento legado foi mantido durante a janela de migracao.
-- Warnings de deprecacao permitem adocao progressiva por modulo.
+- O fallback de file-system foi mantido durante a janela de migracao.
+- Rotas explicitas passam a ter precedencia quando casam.
 
 2. Zero-magic no roteamento
 - Rotas sao declaradas explicitamente em codigo.
@@ -21,7 +21,7 @@ A camada antiga baseada em resolucao por arquivo foi mantida em modo deprecado p
 
 3. Seguranca por construcao
 - Menos acoplamento a path de arquivo reduz superficie de traversal acidental.
-- Middlewares por grupo permitem politicas de seguranca especificas por area (`/api`, `/admin`, etc.).
+- Middlewares globais e por grupo permitem politicas de seguranca especificas por area (`/api`, `/admin`, etc.).
 
 ## Passo a passo de migracao
 
@@ -62,21 +62,23 @@ end)
 ```
 
 ### Passo 4: mover hooks para middlewares
-Quando um hook legado aplicar regra de dominio (ex.: auth), prefira middleware explicito por escopo.
+Quando um hook legado aplicar regra de dominio (ex.: auth), prefira middleware explicito.
 
 Exemplo de auth middleware:
 
 ```lua
 guaraci.use(function(req, res)
   if not req.headers["Authorization"] then
-    return res.json({
-      code = "unauthorized",
-      message = "Authorization header required",
-      retryable = false
-    }, 401), true
+    res.status = 401
+    res.headers = res.headers or {}
+    res.headers["Content-Type"] = "application/json; charset=utf-8"
+    res.body = '{"code":"unauthorized","message":"Authorization header required","retryable":false}'
+    return true
   end
 end, "auth_guard", 20)
 ```
+
+Middlewares de grupo (`api.use`) ficam registrados no grupo, mas ainda nao sao executados automaticamente pelo pipeline; use a cadeia global ou um middleware que consulte `req.path`.
 
 ### Passo 5: validar nao regressao
 Execute os testes automatizados e inclua casos especificos de rotas migradas.
@@ -84,7 +86,7 @@ Execute os testes automatizados e inclua casos especificos de rotas migradas.
 Comandos:
 
 ```bash
-lua tests/run_all.lua
+lua5.4 tests/run_all.lua
 ```
 
 ## Antes e depois
@@ -97,24 +99,27 @@ lua tests/run_all.lua
 - Contrato de rota visivel no codigo.
 - Melhor isolamento por grupo.
 - Melhor previsibilidade para revisao de seguranca.
+- Precedencia explicita sobre o fallback de file-system.
 
 ## Praticas corretas
 - Declarar metodos explicitamente (`get`, `post`, `put`, `delete`).
 - Nomear grupos por dominio (`/api/v1`, `/admin`, `/internal`).
 - Padronizar payload de erro para clientes HTTP.
 - Logar rejeicoes de seguranca sem vazar detalhes sensiveis.
+- Manter o fallback de file-system apenas para paginas legadas.
 
 ## Anti-padroes
 - Migrar tudo em uma unica mudanca sem cobertura de teste.
 - Misturar regras de auth diretamente no handler sem middleware reutilizavel.
 - Presumir metodo `GET` para endpoints mutaveis.
+- Depender da ordem de registro de rotas para resolver conflitos.
 
 ## Checklist de rollout
 - [ ] Rotas criticas migradas para router explicito
-- [ ] Middlewares de seguranca aplicados por grupo
+- [ ] Middlewares de seguranca aplicados
 - [ ] Casos de erro 401/403/404/409/503 validados
 - [ ] Suite de testes verde
-- [ ] Warnings de deprecacao monitorados
+- [ ] Fallback de file-system revisado
 
 ## Relacao com roadmap
-Este guia fecha a acao de Sprint 0 relacionada a migration path FS -> router explicito, preparando a base para releases com descontinuacao controlada do modo legado.
+Este guia fecha a acao de Sprint 0 relacionada a migration path FS -> router explicito, agora com o router explicito efetivamente despachado pelo core.
