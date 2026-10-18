@@ -1,7 +1,7 @@
 # Roteamento e Hooks
 
 ## Visao geral
-Nika opera com dois fluxos coexistentes:
+Guaraci opera com dois fluxos coexistentes:
 - fluxo legado (`router.lua`) para resolucao de templates por arquivo
 - fluxo explicito (`router_v2.lua`) para rotas HTTP por metodo
 
@@ -23,8 +23,8 @@ Capacidades principais:
 Exemplo:
 
 ```lua
-local nika = require("nika")
-local router = nika.router()
+local guaraci = require("guaraci")
+local router = guaraci.router()
 
 router.get("/users/:id", function(req, res)
   return res.json({ id = req.params.id }, 200)
@@ -36,10 +36,10 @@ end)
 ```
 
 ## Route groups
-Use `nika.group(prefix)` para organizar dominios de API:
+Use `guaraci.group(prefix)` para organizar dominios de API:
 
 ```lua
-local api = nika.group("/api/v1")
+local api = guaraci.group("/api/v1")
 
 api.get("/orders/:id", function(req, res)
   return res.json({ order_id = req.params.id }, 200)
@@ -63,9 +63,9 @@ end, "auth_gate")
 Registro de middleware global com prioridade:
 
 ```lua
-local nika = require("nika")
+local guaraci = require("guaraci")
 
-nika.use(function(req, res)
+guaraci.use(function(req, res)
   if not req.headers["Authorization"] then
     res.status = 401
     return true

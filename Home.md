@@ -1,4 +1,4 @@
-# Nika Wiki
+# Guaraci Wiki
 
 Framework web Lua minimalista, auditavel e orientado a seguranca.
 

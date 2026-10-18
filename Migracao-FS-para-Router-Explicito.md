@@ -1,7 +1,7 @@
 # Migracao FS para Router Explicito
 
 ## Objetivo
-Padronizar a migracao do roteamento baseado em file-system para o router explicito do Nika, com foco em previsibilidade, observabilidade e seguranca.
+Padronizar a migracao do roteamento baseado em file-system para o router explicito do Guaraci, com foco em previsibilidade, observabilidade e seguranca.
 
 ## Contexto tecnico
 A camada antiga baseada em resolucao por arquivo foi mantida em modo deprecado para reduzir risco de ruptura, enquanto o router explicito introduz:
@@ -37,8 +37,8 @@ Checklist:
 Exemplo basico:
 
 ```lua
-local nika = require("nika")
-local router = nika.router()
+local guaraci = require("guaraci")
+local router = guaraci.router()
 
 router.get("/health", function(req, res)
   return res.json({ ok = true }, 200)
@@ -54,7 +54,7 @@ end)
 Use grupos para separar concerns de autenticacao, auditoria e politicas de acesso.
 
 ```lua
-local api = nika.group("/api/v1")
+local api = guaraci.group("/api/v1")
 
 api.get("/orders/:id", function(req, res)
   return res.json({ order_id = req.params.id }, 200)
@@ -67,7 +67,7 @@ Quando um hook legado aplicar regra de dominio (ex.: auth), prefira middleware e
 Exemplo de auth middleware:
 
 ```lua
-nika.use(function(req, res)
+guaraci.use(function(req, res)
   if not req.headers["Authorization"] then
     return res.json({
       code = "unauthorized",

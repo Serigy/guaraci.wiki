@@ -1,6 +1,6 @@
 # Templates e Modos
 
-## Sintaxe ASP no `.nika`
+## Sintaxe ASP no `.gc`
 - Literal: qualquer texto fora de tags ASP
 - Output dinamico: `<%= expr %>`
 - Logica: `<% codigo_lua %>`

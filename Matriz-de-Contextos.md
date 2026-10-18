@@ -1,6 +1,6 @@
 # Matriz de Contextos
 
-Referencia consolidada de contextos de output em templates `.nika`.
+Referencia consolidada de contextos de output em templates `.gc`.
 
 ## Contextos
 - `HTML_TEXT`

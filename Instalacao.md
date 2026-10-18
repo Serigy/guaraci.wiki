@@ -6,8 +6,8 @@
 
 ## Obter o projeto
 ```bash
-git clone <seu-repo-nika>
-cd Nika
+git clone https://github.com/Serigy/guaraci
+cd guaraci
 ```
 
 ## Executar testes
@@ -22,7 +22,7 @@ lua scripts/smoke_cgi.lua
 
 ## Estrutura esperada
 - `src/`: core do framework
-- `views/`: templates `.nika`
+- `views/`: templates `.gc`
 - `tests/`: suites de validacao
 - `scripts/`: scripts utilitarios
 - `history/`: artefatos historicos de validacao

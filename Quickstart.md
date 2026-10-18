@@ -1,16 +1,16 @@
 # Quickstart
 
 ## Objetivo
-Subir um fluxo minimo e seguro com template `.nika`, rota explicita e resposta JSON.
+Subir um fluxo minimo e seguro com template `.gc`, rota explicita e resposta JSON.
 
 ## 1) Crie um template inicial
-Arquivo `views/index.nika`:
+Arquivo `views/index.gc`:
 ```html
 <!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Nika Quickstart</title>
+  <title>Guaraci Quickstart</title>
 </head>
 <body>
   <h1>Ola, <%= Request.query.nome or "visitante" %>!</h1>
@@ -21,9 +21,9 @@ Arquivo `views/index.nika`:
 ## 2) Renderize com o core (modo HTML)
 Exemplo Lua:
 ```lua
-local nika = require("nika")
+local guaraci = require("guaraci")
 
-local res = nika.handle_request({
+local res = guaraci.handle_request({
     method = "GET",
     path = "/",
     query = { nome = "Alice" }
@@ -40,8 +40,8 @@ print(res.body)
 Exemplo minimo de rota:
 
 ```lua
-local nika = require("nika")
-local router = nika.router()
+local guaraci = require("guaraci")
+local router = guaraci.router()
 
 router.get("/users/:id", function(req, res)
   return res.json({
@@ -54,15 +54,15 @@ end)
 Exemplo para payload em `req.body_table`:
 
 ```lua
-local nika = require("nika")
+local guaraci = require("guaraci")
 
-local schema = nika.validator_schema({
+local schema = guaraci.validator_schema({
   name = "string|required|min:2|max:80",
   email = "string|required|email",
   age = "integer|min:18|max:120"
 })
 
-local bound, errors = nika.bind({
+local bound, errors = guaraci.bind({
   body_table = { name = "Ana", email = "ana@corp.com", age = "29" }
 }, schema)
 
@@ -75,19 +75,19 @@ end
 Exemplo de registro global:
 
 ```lua
-local nika = require("nika")
+local guaraci = require("guaraci")
 
-nika.use(nika.middleware_cors({
+guaraci.use(guaraci.middleware_cors({
   allowed_origins = { "https://app.exemplo.com" },
   allow_credentials = true
 }), "cors", 10)
 
-nika.use(nika.middleware_csrf({
+guaraci.use(guaraci.middleware_csrf({
   header_name = "X-CSRF-Token",
-  cookie_name = "nika_csrf_token"
+  cookie_name = "guaraci_csrf_token"
 }), "csrf", 20)
 
-nika.use(nika.middleware_ratelimit({
+guaraci.use(guaraci.middleware_ratelimit({
   window_seconds = 60,
   max_requests = 120
 }), "ratelimit", 30)
@@ -99,7 +99,7 @@ lua scripts/smoke_cgi.lua
 ```
 
 ## 7) Bootstrap via CDN no template
-No `.nika`, adicione HTML estatico normal:
+No `.gc`, adicione HTML estatico normal:
 ```html
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

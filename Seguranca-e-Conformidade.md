@@ -18,7 +18,7 @@ Superficies tratadas no core:
 2. SSTI: sandbox sem `_G`, `require`, `os`, `io`
 3. SQLi: placeholders obrigatorios no `db`
 4. Traversal: bloqueio em `router`
-5. Auditoria: `nika_audit` com eventos JSONL e redacao de segredos
+5. Auditoria: `guaraci_audit` com eventos JSONL e redacao de segredos
 6. CORS (Fase 14): allow-list de origem e preflight controlado
 7. CSRF (Fase 14): estrategia double-submit cookie/header em metodos mutaveis
 8. Rate-limit (Fase 14): controle por janela com `Retry-After`
@@ -58,7 +58,7 @@ Diretriz:
 
 ### CORS
 ```lua
-nika.use(nika.middleware_cors({
+guaraci.use(guaraci.middleware_cors({
 	allowed_origins = { "https://app.exemplo.com" },
 	allowed_methods = { "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS" },
 	allowed_headers = { "Content-Type", "Authorization", "X-CSRF-Token" },
@@ -68,16 +68,16 @@ nika.use(nika.middleware_cors({
 
 ### CSRF
 ```lua
-nika.use(nika.middleware_csrf({
+guaraci.use(guaraci.middleware_csrf({
 	header_name = "X-CSRF-Token",
-	cookie_name = "nika_csrf_token",
+	cookie_name = "guaraci_csrf_token",
 	min_token_length = 16
 }), "csrf", 20)
 ```
 
 ### Rate-limit
 ```lua
-nika.use(nika.middleware_ratelimit({
+guaraci.use(guaraci.middleware_ratelimit({
 	window_seconds = 60,
 	max_requests = 100
 }), "ratelimit", 30)

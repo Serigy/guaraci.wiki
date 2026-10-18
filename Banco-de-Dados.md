@@ -42,10 +42,10 @@ db.set_driver(driver)
 
 Inicializacao via facade do framework:
 ```lua
-local nika = require("nika")
+local guaraci = require("guaraci")
 
 -- Usa lsqlite3 (quando disponivel) e configura db.set_driver internamente
-local ok, err = nika.init_dataware_sqlite({ db_path = "app.db" })
+local ok, err = guaraci.init_dataware_sqlite({ db_path = "app.db" })
 assert(ok, err)
 ```
 
@@ -112,7 +112,7 @@ Mapeamento HTTP adotado no Auto-CRUD:
 ## Comportamento
 - Query fora da politica: `invalid_query`
 - Falha de driver: `database_error`
-- Eventos auditados em `nika_audit`
+- Eventos auditados em `guaraci_audit`
 
 ## Exemplo seguro
 ```lua

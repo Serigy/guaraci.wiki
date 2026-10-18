@@ -1,11 +1,11 @@
 # Pacote e API
 
-## Modulo principal: `nika`
+## Modulo principal: `guaraci`
 
 ## Entrada principal
 ```lua
-local nika = require("nika")
-local res = nika.handle_request(raw_req, opts)
+local guaraci = require("guaraci")
+local res = guaraci.handle_request(raw_req, opts)
 ```
 
 ## Contrato de `raw_req`
@@ -53,7 +53,7 @@ return res.json({ ok = true }, 200)
 
 ## API de roteamento (Fase 10)
 ```lua
-local router = nika.router()
+local router = guaraci.router()
 
 router.get("/health", function(req, res)
   return res.json({ ok = true }, 200)
@@ -67,7 +67,7 @@ end)
 Grupo de rotas:
 
 ```lua
-local api = nika.group("/api/v1")
+local api = guaraci.group("/api/v1")
 api.get("/users/:id", function(req, res)
   return res.json({ id = req.params.id }, 200)
 end)
@@ -75,7 +75,7 @@ end)
 
 ## API de modelos (Fase 11)
 ```lua
-local User = nika.model("User")
+local User = guaraci.model("User")
   :schema({
     id = "integer|pk",
     name = "string|required",
@@ -85,7 +85,7 @@ local User = nika.model("User")
 
 ## API SQLite de referencia (Fase 11/13)
 ```lua
-local ok, err = nika.init_dataware_sqlite({
+local ok, err = guaraci.init_dataware_sqlite({
   db_path = "app.db"
 })
 assert(ok, err)
@@ -93,12 +93,12 @@ assert(ok, err)
 
 ## API de validacao e bind (Fase 14)
 ```lua
-local schema = nika.validator_schema({
+local schema = guaraci.validator_schema({
   name = "string|required|min:2|max:80",
   age = "integer|min:18|max:120"
 })
 
-local bound, errors = nika.bind(req, schema, { source = "body_table" })
+local bound, errors = guaraci.bind(req, schema, { source = "body_table" })
 if not bound then
   return res.json({
     code = "validation_error",
@@ -108,14 +108,14 @@ end
 ```
 
 ## Fabrica de middlewares de seguranca (Fase 14)
-- `nika.middleware_cors(opts)`
-- `nika.middleware_csrf(opts)`
-- `nika.middleware_ratelimit(opts)`
+- `guaraci.middleware_cors(opts)`
+- `guaraci.middleware_csrf(opts)`
+- `guaraci.middleware_ratelimit(opts)`
 
 Registro global:
 
 ```lua
-nika.use(nika.middleware_cors({ allowed_origins = { "https://app.exemplo.com" } }), "cors", 10)
+guaraci.use(guaraci.middleware_cors({ allowed_origins = { "https://app.exemplo.com" } }), "cors", 10)
 ```
 
 ## Praticas corretas de API
@@ -125,8 +125,8 @@ nika.use(nika.middleware_cors({ allowed_origins = { "https://app.exemplo.com" } 
 - Registrar middlewares com nome e prioridade para rastreabilidade.
 
 ## Modulos de suporte
-- `nika_io`: fabrica req/res
-- `parser`: compilacao `.nika` para Lua
+- `guaraci_io`: fabrica req/res
+- `parser`: compilacao `.gc` para Lua
 - `sandbox`: execucao isolada
 - `router` e `router_v2`: resolucao de template e roteamento explicito
 - `hooks` e `middleware_chain`: extensao de pipeline
@@ -134,4 +134,4 @@ nika.use(nika.middleware_cors({ allowed_origins = { "https://app.exemplo.com" } 
 - `validator` e `binder`: validacao e coercao de payload
 - `middleware_cors`, `middleware_csrf`, `middleware_ratelimit`: seguranca de borda
 - `adapter_cgi`: ponte CGI
-- `nika_audit`: logs estruturados
+- `guaraci_audit`: logs estruturados

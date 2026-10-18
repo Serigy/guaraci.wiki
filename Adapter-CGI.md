@@ -1,7 +1,7 @@
 # Adapter CGI
 
 ## Objetivo
-Conectar ambiente CGI ao contrato agnostico do Nika.
+Conectar ambiente CGI ao contrato agnostico do Guaraci.
 
 ## Entrada
 `adapter_cgi.request_from_cgi(env, stdin_reader)` converte variaveis CGI em `req`:
@@ -22,7 +22,7 @@ Conectar ambiente CGI ao contrato agnostico do Nika.
 local adapter = require("adapter_cgi")
 adapter.run_cgi({
   env = _G,
-  nika_options = { templates_root = "views" }
+  guaraci_options = { templates_root = "views" }
 })
 ```
 

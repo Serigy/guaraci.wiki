@@ -31,4 +31,4 @@ Pipelines existentes:
 ## Operacao segura
 - ACL restrita para logs
 - Rotacao/retencao de logs por politica do ambiente
-- Monitorar eventos `security` no `nika_audit`
+- Monitorar eventos `security` no `guaraci_audit`
