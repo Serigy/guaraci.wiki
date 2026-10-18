@@ -124,6 +124,40 @@ db.execute("SELECT * FROM users WHERE email = ?", { email })
 db.execute("SELECT * FROM users WHERE email = '" .. email .. "'", {})
 ```
 
+## Multi-tenancy (Fase 11)
+Modelos sao criados com `require_tenant = true` e `tenant_field = "tenant_id"` por padrao.
+
+```lua
+local Order = guaraci.model("Order")
+  :schema({ id = "integer|pk", total = "number|required" })
+  :tenant("tenant_id")        -- habilita isolamento explicito
+  -- :without_tenant()        -- desabilita para tabelas globais
+```
+
+- `:tenant(field)` liga `require_tenant` e define o campo de tenant
+- `:without_tenant()` desliga a exigencia para modelos globais
+- `:info()` expoe `require_tenant` e `tenant_field`
+
+Extracao do tenant no request:
+
+```lua
+local tenancy = require("dataware_tenancy")
+
+local tenant_id = tenancy.extract_tenant_id(req)
+```
+
+Ordem padrao: header `X-Tenant-Id`, `x-tenant-id`, `req.tenant_id`, `req.query.tenant_id`. Um extrator customizado pode ser passado como segundo argumento.
+
+Middleware de tenant:
+
+```lua
+guaraci.use(tenancy.create_middleware(), "tenant", 15)
+```
+
+Sem tenant identificado, responde `403` com body `Tenant context required`. Com tenant, grava `tenant_id` no contexto (`context.set` quando disponivel).
+
+Violacoes de escopo sao auditadas como `dataware_tenant_violation` via `dataware_audit`.
+
 ## Boas praticas
 - Delegar toda execucao SQL ao `db` (nao chamar driver diretamente na camada de handler).
 - Definir contrato de erro consistente entre persistencia e HTTP.

@@ -9,6 +9,9 @@
 	- [[Pacote-e-API]]
 	- [[Templates-e-Modos]]
 	- [[Roteamento-e-Hooks]]
+	- [[Tratamento-de-Erros]]
+	- [[Validacao-e-Bind]]
+	- [[Auditoria-e-Hooks]]
 	- [[Migracao-FS-para-Router-Explicito]]
 
 - Dados e Persistencia
@@ -16,6 +19,8 @@
 
 - Integracao e Operacao
 	- [[Adapter-CGI]]
+	- [[Uploads-e-Multipart]]
+	- [[CLI]]
 	- [[Operacao-e-Release]]
 
 - Seguranca e Conformidade
