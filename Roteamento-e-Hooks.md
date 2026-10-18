@@ -146,11 +146,10 @@ O hook padrao injeta:
 
 1. registro dos hooks padrao (quando habilitado)
 2. validacao de `upload_error`
-3. hooks `before_request`
-4. cadeia global de middlewares (`before_request`)
-5. `router_v2.match` -> handler, ou fallback de file-system
-6. hooks `before_render` e `parser` + `sandbox` (fluxo de template)
-7. hooks `after_request` e cleanup de uploads
+3. hooks `before_request` e cadeia global de middlewares (`before_request`)
+4. `router_v2.match` -> handler, ou fallback de file-system
+5. hooks `before_render` e `parser` + `sandbox` (fluxo de template)
+6. hooks `after_request` e cleanup de uploads
 
 ## Decisoes tecnicas
 1. Metodo HTTP explicito para reduzir ambiguidades.

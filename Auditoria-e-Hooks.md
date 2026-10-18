@@ -62,7 +62,7 @@ Estagios: `before_request`, `before_render`, `after_request`.
 
 - `hooks.list(stage)` mostra os hooks registrados
 - `hooks.clear(stage)` ou `hooks.clear()` limpam o registry
-- erro em hook: status 500, codigo `hook_error`, body `Erro interno.`
+- erro em hook: `run_stage` retorna `hook_error` e marca a resposta como 500; dentro de `handle_request` o handler de erro reescreve o body com o codigo `hook_error`
 - short-circuit sem status: 403 (ou 401 quando o hook define 401)
 
 ### Hooks padrao (security headers)

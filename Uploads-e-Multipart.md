@@ -104,7 +104,7 @@ end)
 - Nao confie no nome original: use o `id` gerado para recuperar o arquivo.
 - Mantenha limites de tamanho alinhados ao proxy/servidor web.
 - O cleanup apaga os arquivos ao fim do request; se precisar persistir, mova para armazenamento definitivo antes.
-- O estado de uploads e por processo; em CGI each request recomeca o indice.
+- O estado de uploads e por processo; em CGI o indice recomeca a cada requisicao.
 
 ## Referencias
 - `src/multipart.lua`

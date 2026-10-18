@@ -101,7 +101,7 @@ end
 `set_error_handler` aceita apenas funcao. Se o handler customizado lancar excecao ou devolver algo que nao seja tabela, `error_handler.apply` cai no handler de producao com codigo `error_handler_failure` (500).
 
 ## Falhas em hooks e middlewares
-- hook com excecao: `hook_error` (500) e body `Erro interno.`
+- hook com excecao: `hooks.run_stage` marca o estagio como `hook_error`; no `handle_request` a resposta final e reescrita pelo handler de erro (`hook_error`, 500)
 - hook que retorna `true` sem status: `403` com body padrao
 - middleware com excecao: a cadeia interrompe e o erro e registrado como `middleware_error`
 - middleware de seguranca deve sempre preencher status, headers e body antes do short-circuit
