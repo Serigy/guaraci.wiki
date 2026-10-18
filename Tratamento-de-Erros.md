@@ -105,7 +105,7 @@ end
 
 ## Falhas em hooks e middlewares
 - hook com excecao: `hooks.run_stage` marca o estagio como `hook_error`; no `handle_request` a resposta final e reescrita pelo handler de erro (`hook_error`, 500)
-- hook que retorna `true` sem status: `403` com body padrao
+- hook `before_request`/`before_render` que retorna `true` deixando `200` e corpo vazio: `403` (fail-closed), com os hooks `after_request` ainda executando (security headers presentes)
 - middleware global com excecao: a cadeia interrompe e o erro e registrado como `middleware_error`
 - middleware de grupo com excecao: o wrapper roda sob `pcall`, audita `group_middleware_error` e propaga a falha (500 seguro)
 - middleware de seguranca deve sempre preencher `res.status` e `res.body` antes do short-circuit; caso contrario a resposta vira `403` (fail-closed)

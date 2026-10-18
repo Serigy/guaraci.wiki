@@ -24,7 +24,7 @@ Os parametros `:nome` de rotas explicitas chegam no terceiro argumento do handle
 
 Caminhos de rota explicita que contenham `..`, barra invertida ou NUL (inclusive percent-encoded) sao recusados, caem no fallback/`404` e geram o evento de auditoria `route_path_refused`.
 
-Um `context_id` vindo do cliente (`X-Request-Id`, `REQUEST_ID` ou `UNIQUE_ID`) so e aceito quando casa com `^[%w%-_]{8,64}$`; caso contrario o core gera um id.
+Um `context_id` vindo do cliente so e aceito quando casa com `^[%w%-_@]{8,64}$` (o `@` cobre ids do Apache `mod_unique_id`). As fontes sao checadas nesta ordem: header `X-Request-Id`, `REQUEST_ID`, `UNIQUE_ID`; sem candidato valido o core gera um id.
 
 Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados.
 
@@ -156,7 +156,7 @@ guaraci.use(guaraci.middleware_cors({
 }), "cors", 10)
 ```
 
-Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` faz short-circuit e **deve definir `res.status` e `res.body` explicitamente**. Se deixar o `200` vazio padrao, a cadeia muda para `403` (fail-closed), tanto na cadeia global quanto no wrapper de grupo. Short-circuits globais ainda executam os hooks `after_request`, entao os security headers aparecem em respostas `403`/`429`. Middlewares de grupo rodam sob `pcall`: erro e auditado como `group_middleware_error` e propagado como falha do request.
+Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` faz short-circuit e **deve definir `res.status` e `res.body` explicitamente**. Se deixar o `200` vazio padrao, a cadeia muda para `403` (fail-closed), tanto na cadeia global quanto no wrapper de grupo. Short-circuits globais ainda executam os hooks `after_request`, entao os security headers aparecem em respostas `403`/`429`. O mesmo vale para hooks `before_request`/`before_render` que retornam `true`: se deixarem status `200` e corpo vazio, a resposta vira `403` e os hooks `after_request` tambem rodam. Middlewares de grupo rodam sob `pcall`: erro e auditado como `group_middleware_error` e propagado como falha do request.
 
 ### CORS (`middleware_cors`)
 - `allowed_origins`: lista de origens permitidas (vazia = nao bloqueia)
@@ -180,6 +180,7 @@ Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` 
 - `trusted_proxy`: padrao `false`
 - a identidade padrao e `req.remote_addr` (preenchido pelo adapter CGI a partir de `REMOTE_ADDR` e pelo dev server a partir do peer)
 - `X-Forwarded-For` e `X-Real-Ip` so sao considerados quando `trusted_proxy = true`; atras de um proxy reverso sem essa opcao todos os clientes compartilham o bucket do proxy
+- com `trusted_proxy = true`, `X-Real-Ip` tem prioridade; senao vale o token **mais a direita** de `X-Forwarded-For` (o salto adicionado pelo proxy confiavel), nunca o primeiro token controlado pelo cliente
 - excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`)
 - caveat: o estado vive no processo; cada requisicao CGI recomeca o bucket
 

@@ -23,8 +23,8 @@ Evento gravado (uma linha JSON):
 }
 ```
 
-- caminho padrao: `guaraci_audit.log` no diretorio de trabalho
-- escrita em modo append; falha de escrita nao interrompe o request
+- caminho padrao: a variavel de ambiente `GUARACI_AUDIT_LOG`; sem ela, `guaraci_audit.log` no diretorio de trabalho
+- escrita em modo append; falha de escrita nao interrompe o request e gera **um** aviso em `stderr` por processo (`guaraci: WARNING: cannot write audit log ...`)
 - `log_error` e `log_security` sao as duas entradas publicas, alem de `set_log_path`
 
 ### Redacao de segredos

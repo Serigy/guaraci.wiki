@@ -100,13 +100,15 @@ guaraci dev --container --port 3000
 ```
 
 - exige Docker disponivel e `cgi-bin/app.cgi` no projeto
-- cria `uploads/` e `public/` se nao existirem
+- cria `uploads/`, `logs/` e `public/` se nao existirem
 - constroi a imagem `guaraci-dev` (Alpine + `lua5.4` + lighttpd com `mod_cgi`)
 - publica em `127.0.0.1:<port>` por padrao; `--host` sobrescreve (com aviso, pois expoe detalhes de erro na rede)
-- monta o projeto em `/app` somente leitura, com um volume gravavel em `/app/uploads`, o core em `/guaraci` somente leitura e uma configuracao lighttpd temporaria
+- monta o projeto em `/app` somente leitura, com volumes gravaveis em `/app/uploads` e `/app/logs`, o core em `/guaraci` somente leitura e uma configuracao lighttpd temporaria
 - no lighttpd, o document root e `public/`: `app.lua`, `views/` e `hooks/` nunca sao servidos como arquivos; arquivos de `public/` existentes sao servidos direto e o restante vai para o CGI
+- dotfiles em `public/` sao negados com `403` (mod_access), como no dev server
 - como no dev server, estaticos de `public/` nao passam pelos middlewares e hooks da aplicacao
-- define `GUARACI_ENV=dev` dentro do container
+- define `GUARACI_ENV=dev` e `GUARACI_AUDIT_LOG=/app/logs/guaraci_audit.log` dentro do container
+- o scaffold gerado inclui `logs/` no `.gitignore`
 
 ## Referencias
 - [[Instalacao]]

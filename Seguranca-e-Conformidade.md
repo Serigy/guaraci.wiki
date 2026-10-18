@@ -55,9 +55,9 @@ Diretriz:
 - URL perigosa em `URL_ATTR` bloqueia com erro seguro.
 
 ## Contrato de short-circuit (fail-closed)
-- Um middleware que retorna `true` deve definir `res.status` e `res.body` explicitamente.
-- Se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed), na cadeia global e nos middlewares de grupo.
-- Short-circuits globais ainda executam os hooks `after_request`, entao os security headers aparecem em `403`/`429`.
+- Um middleware ou hook `before_*` que retorna `true` deve definir `res.status` e `res.body` explicitamente.
+- Se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed), na cadeia global, nos middlewares de grupo e nos hooks `before_request`/`before_render`.
+- Short-circuits e stops de hook ainda executam os hooks `after_request`, entao os security headers aparecem em `403`/`429`.
 - Middlewares de grupo rodam sob `pcall`; erro e auditado como `group_middleware_error`.
 - Caminhos recusados pelo roteador explicito (traversal, barra invertida, NUL, inclusive percent-encoded) geram o evento `route_path_refused` e terminam em `404`.
 
@@ -91,7 +91,7 @@ guaraci.use(guaraci.middleware_ratelimit({
 }), "ratelimit", 30)
 ```
 
-A identidade padrao e `req.remote_addr`, preenchido pelo adapter CGI (`REMOTE_ADDR`) e pelo dev server (peer do socket). Os headers `X-Forwarded-For` e `X-Real-Ip` sao controlados pelo cliente e so contam com `trusted_proxy = true`; **atras de um proxy reverso sem essa opcao, todos os clientes compartilham o bucket do proxy** (o limite vira global).
+A identidade padrao e `req.remote_addr`, preenchido pelo adapter CGI (`REMOTE_ADDR`) e pelo dev server (peer do socket). Os headers `X-Forwarded-For` e `X-Real-Ip` sao controlados pelo cliente e so contam com `trusted_proxy = true`; nesse modo `X-Real-Ip` tem prioridade e, sem ele, vale o token mais a direita de `X-Forwarded-For` (o salto do proxy confiavel), nunca o primeiro. **Atras de um proxy reverso sem essa opcao, todos os clientes compartilham o bucket do proxy** (o limite vira global).
 
 ## Praticas corretas
 - Tratar qualquer origem nao permitida como negada por padrao.

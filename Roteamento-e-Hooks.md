@@ -117,7 +117,8 @@ API:
 
 ### Semantica de short-circuit
 - Retornar `true` encerra o estagio.
-- Se o hook nao definir `res.status`, o padrao e `403`; o body padrao e `<h1>403 Forbidden</h1>` (ou `<h1>401 Unauthorized</h1>` para 401).
+- Se o hook deixar status `200` e corpo vazio, a resposta vira `403` (fail-closed); se o hook nao definir `res.status`, o padrao e `403` e o body padrao e `<h1>403 Forbidden</h1>` (ou `<h1>401 Unauthorized</h1>` para 401).
+- Um stop de hook em `before_request` ou `before_render` tambem executa os hooks `after_request`, entao os security headers aparecem na resposta de bloqueio.
 - O hook que bloqueia deve definir `res.status`, headers e body.
 - Erro em hook: `run_stage` marca a resposta como `500` e retorna `hook_error`; dentro de `handle_request` o handler de erro reescreve o body com o codigo `hook_error`.
 
