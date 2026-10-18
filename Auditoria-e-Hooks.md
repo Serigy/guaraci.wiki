@@ -43,6 +43,8 @@ Outros limites:
 - CORS bloqueado (`cors_origin_blocked`)
 - rate-limit excedido (`rate_limit_exceeded`)
 - upload bloqueado (`file_upload_blocked`)
+- path de rota recusado (`route_path_refused`)
+- erro em middleware de grupo (`group_middleware_error`)
 - query SQL recusada (`Query bloqueada por politica SQL segura`)
 - erro de driver (`Erro de execucao no driver`)
 - eventos Dataware: `dataware_create`, `dataware_update`, `dataware_delete`, `dataware_tenant_violation`

@@ -54,6 +54,13 @@ Diretriz:
 - Em modo `html`, `JS_STRING` e `CSS_STRING` bloqueiam com erro seguro.
 - URL perigosa em `URL_ATTR` bloqueia com erro seguro.
 
+## Contrato de short-circuit (fail-closed)
+- Um middleware que retorna `true` deve definir `res.status` e `res.body` explicitamente.
+- Se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed), na cadeia global e nos middlewares de grupo.
+- Short-circuits globais ainda executam os hooks `after_request`, entao os security headers aparecem em `403`/`429`.
+- Middlewares de grupo rodam sob `pcall`; erro e auditado como `group_middleware_error`.
+- Caminhos recusados pelo roteador explicito (traversal, barra invertida, NUL, inclusive percent-encoded) geram o evento `route_path_refused` e terminam em `404`.
+
 ## Middlewares de seguranca (Fase 14)
 
 ### CORS
@@ -79,9 +86,12 @@ guaraci.use(guaraci.middleware_csrf({
 ```lua
 guaraci.use(guaraci.middleware_ratelimit({
 	window_seconds = 60,
-	max_requests = 100
+	max_requests = 100,
+	trusted_proxy = false -- true apenas atras de proxy reverso confiavel
 }), "ratelimit", 30)
 ```
+
+A identidade padrao e `req.remote_addr`, preenchido pelo adapter CGI (`REMOTE_ADDR`) e pelo dev server (peer do socket). Os headers `X-Forwarded-For` e `X-Real-Ip` sao controlados pelo cliente e so contam com `trusted_proxy = true`; **atras de um proxy reverso sem essa opcao, todos os clientes compartilham o bucket do proxy** (o limite vira global).
 
 ## Praticas corretas
 - Tratar qualquer origem nao permitida como negada por padrao.
@@ -98,6 +108,9 @@ Mitigacao: padronizar geracao e rotacao de token no fluxo de autenticacao.
 
 3. Politica CORS permissiva por erro de configuracao.
 Mitigacao: usar allow-list fechada por ambiente e revisar em deploy.
+
+4. Rate-limit atras de proxy reverso sem `trusted_proxy = true` agrupa todos os clientes no bucket do proxy.
+Mitigacao: habilitar `trusted_proxy` somente quando o proxy e confiavel (e ele sobrescreve os headers encaminhados) ou balancear limites por instancia.
 
 ## Selo final
 Ver [[Selo-de-Conformidade]].

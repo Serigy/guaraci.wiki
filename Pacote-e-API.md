@@ -22,7 +22,9 @@ A partir desta versao, uma requisicao segue:
 
 Os parametros `:nome` de rotas explicitas chegam no terceiro argumento do handler: `ctx.params.nome`. A cadeia `after_request` e os hooks `after_request` rodam tambem para rotas explicitas.
 
-Caminhos de rota explicita que contenham `..`, barra invertida ou NUL (inclusive percent-encoded) sao recusados e caem no fallback/`404`.
+Caminhos de rota explicita que contenham `..`, barra invertida ou NUL (inclusive percent-encoded) sao recusados, caem no fallback/`404` e geram o evento de auditoria `route_path_refused`.
+
+Um `context_id` vindo do cliente (`X-Request-Id`, `REQUEST_ID` ou `UNIQUE_ID`) so e aceito quando casa com `^[%w%-_]{8,64}$`; caso contrario o core gera um id.
 
 Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados.
 
@@ -45,7 +47,8 @@ local res = guaraci.handle_request(raw_req, opts)
   form_data = {},     -- campos de formulario (urlencoded ou multipart)
   files = {},         -- uploads ja processados pelo file_manager
   params = {},        -- disponivel para adapters customizados (rotas usam ctx.params)
-  context_id = nil,   -- gerado automaticamente quando ausente
+  context_id = nil,   -- X-Request-Id/REQUEST_ID/UNIQUE_ID validos ou gerado automaticamente
+  remote_addr = nil,  -- IP do cliente (REMOTE_ADDR no CGI, peer no dev server)
   upload_error = nil  -- erro de upload detectado pelo adapter
 }
 ```
@@ -153,7 +156,7 @@ guaraci.use(guaraci.middleware_cors({
 }), "cors", 10)
 ```
 
-Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` faz short-circuit e deve deixar `res.status`, headers e body prontos.
+Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` faz short-circuit e **deve definir `res.status` e `res.body` explicitamente**. Se deixar o `200` vazio padrao, a cadeia muda para `403` (fail-closed), tanto na cadeia global quanto no wrapper de grupo. Short-circuits globais ainda executam os hooks `after_request`, entao os security headers aparecem em respostas `403`/`429`. Middlewares de grupo rodam sob `pcall`: erro e auditado como `group_middleware_error` e propagado como falha do request.
 
 ### CORS (`middleware_cors`)
 - `allowed_origins`: lista de origens permitidas (vazia = nao bloqueia)
@@ -174,7 +177,9 @@ Prioridade maior executa primeiro (padrao 50). Um middleware que retorna `true` 
 ### Rate-limit (`middleware_ratelimit`)
 - `window_seconds`: padrao 60
 - `max_requests`: padrao 100
-- bucket em memoria por IP, consultando `X-Forwarded-For`, `X-Real-Ip` e `req.remote_addr`
+- `trusted_proxy`: padrao `false`
+- a identidade padrao e `req.remote_addr` (preenchido pelo adapter CGI a partir de `REMOTE_ADDR` e pelo dev server a partir do peer)
+- `X-Forwarded-For` e `X-Real-Ip` so sao considerados quando `trusted_proxy = true`; atras de um proxy reverso sem essa opcao todos os clientes compartilham o bucket do proxy
 - excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`)
 - caveat: o estado vive no processo; cada requisicao CGI recomeca o bucket
 

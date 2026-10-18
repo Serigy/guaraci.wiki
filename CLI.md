@@ -9,7 +9,7 @@ luarocks make guaraci-scm-1.rockspec   # a partir do checkout, antes da primeira
 luarocks install guaraci              # depois da publicacao
 ```
 
-O LuaRocks instala a biblioteca e o binario `guaraci`. A CLI nao se auto-atualiza: atualize pelo LuaRocks.
+O LuaRocks instala a biblioteca e o binario `guaraci`. A CLI nao se auto-atualiza: atualize pelo LuaRocks. O launcher detecta o checkout mesmo quando chamado por symlink (resolve o caminho real).
 
 ## Comandos
 
@@ -87,8 +87,10 @@ guaraci dev --port 3000
 
 - servidor HTTP com luasocket em `http://127.0.0.1:8080` por padrao
 - recarrega `app.lua` a cada request e reseta rotas, middlewares, hooks e modelos
-- serve arquivos de `public/` quando o diretorio existe (sem dotfiles nem traversal)
+- preenche `REMOTE_ADDR` com o peer do socket (usado pelo rate-limit)
+- serve arquivos de `public/` **antes** dos middlewares e hooks da aplicacao: um arquivo estatico nao passa por auth/CSRF/rate-limit/security headers; caminhos recusados (dotfiles, traversal) sao auditados como `route_path_refused`
 - roda com `env = "dev"`, expondo detalhes de erro; em producao os detalhes ficam ocultos
+- avisa quando `--host` nao e loopback, porque isso expoe detalhes de erro na rede
 - `--app` aponta para outro arquivo de entrada
 
 ## `guaraci dev --container`
@@ -98,9 +100,12 @@ guaraci dev --container --port 3000
 ```
 
 - exige Docker disponivel e `cgi-bin/app.cgi` no projeto
+- cria `uploads/` e `public/` se nao existirem
 - constroi a imagem `guaraci-dev` (Alpine + `lua5.4` + lighttpd com `mod_cgi`)
-- monta o projeto em `/app`, o core em `/guaraci` (somente leitura) e uma configuracao lighttpd temporaria
-- mapeia a porta `<port>:80`; acesse em `http://localhost:<port>/`
+- publica em `127.0.0.1:<port>` por padrao; `--host` sobrescreve (com aviso, pois expoe detalhes de erro na rede)
+- monta o projeto em `/app` somente leitura, com um volume gravavel em `/app/uploads`, o core em `/guaraci` somente leitura e uma configuracao lighttpd temporaria
+- no lighttpd, o document root e `public/`: `app.lua`, `views/` e `hooks/` nunca sao servidos como arquivos; arquivos de `public/` existentes sao servidos direto e o restante vai para o CGI
+- como no dev server, estaticos de `public/` nao passam pelos middlewares e hooks da aplicacao
 - define `GUARACI_ENV=dev` dentro do container
 
 ## Referencias

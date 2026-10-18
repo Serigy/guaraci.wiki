@@ -16,7 +16,7 @@ A partir desta versao, `handle_request` executa:
 3. se uma rota explicita casar, os middlewares do grupo rodam e depois o handler recebe `(req, res, context)`
 4. se nenhuma rota casar, fallback para o roteador de file-system (`router.resolve_or_404`)
 
-Rotas explicitas recusam caminhos com `..`, barra invertida ou NUL, inclusive quando percent-encoded; esses caminhos nao casam e seguem para o fallback/`404`. O fluxo de template continua com `before_render`, `parser.compile`, `sandbox.render_template` e `after_request`; a cadeia e os hooks `after_request` rodam tambem para rotas explicitas.
+Rotas explicitas recusam caminhos com `..`, barra invertida ou NUL, inclusive quando percent-encoded; esses caminhos nao casam, seguem para o fallback/`404` e geram o evento de auditoria `route_path_refused`. O fluxo de template continua com `before_render`, `parser.compile`, `sandbox.render_template` e `after_request`; a cadeia e os hooks `after_request` rodam tambem para rotas explicitas.
 
 ## Roteamento de file-system (`router`)
 Controles de seguranca mantidos:
@@ -65,6 +65,7 @@ end)
 - o prefixo e normalizado (barra inicial, sem barra final)
 - `group.use(fn, name, priority)` registra middlewares no escopo do grupo
 - o wrapper do grupo executa esses middlewares antes do handler, em prioridade decrescente e depois por nome; `true` faz short-circuit e pula o handler
+- short-circuit sem status/body definidos vira `403` (fail-closed); cada middleware de grupo roda sob `pcall` e um erro e auditado como `group_middleware_error`
 - `group.get_middlewares()`, `group.get_routes()`, `group.info()` expoem o estado
 - `route_group.subgroup(parent, sub_prefix)` compoe prefixos
 
@@ -90,8 +91,10 @@ end, "auth_guard", 20)
 
 Semantica:
 - retornar `true` encerra o estagio (`before_request` e `before_render`); `after_request` ignora o short-circuit
+- o middleware que faz short-circuit deve definir `res.status` e `res.body`; se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed)
+- short-circuits globais ainda executam os hooks `after_request`, entao security headers aparecem em `403`/`429`
 - retornar uma tabela substitui o contexto corrente
-- erro em middleware propaga a falha (`middleware_error`) e nao executa os seguintes
+- erro em middleware global propaga a falha (`middleware_error`) e nao executa os seguintes; erro em middleware de grupo e auditado como `group_middleware_error`
 - `middleware_chain.get_middleware_list(stage)` e `guaraci.debug_middlewares()` mostram a ordem efetiva
 - `middleware_chain.run_legacy` delega para `hooks.run_stage`
 
