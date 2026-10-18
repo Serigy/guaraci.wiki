@@ -8,9 +8,9 @@ Processar `multipart/form-data` com validacao de tipo/tamanho, armazenamento con
 2. `multipart.parse(body, content_type)` separa campos e arquivos
 3. `file_manager.process_files(files, { request_id = ... })` valida e grava
 4. o request recebe `form_data`, `body_table` e `files`
-5. ao final do request, `file_manager.cleanup_request(context_id)` remove os arquivos gravados
+5. ao final do request, `file_manager.cleanup_request(context_id)` remove os arquivos gravados (cada arquivo e indexado no momento em que e gravado, entao uma falha no meio de um lote remove os anteriores)
 
-Falha de parsing ou de validacao vira `req.upload_error`; `handle_request` responde `413 Payload too large` para `file_too_large`/`payload_too_large` e `400 Invalid upload` para os demais casos. O motivo cru fica em `details` apenas em dev e no log de auditoria.
+Falha de parsing ou de validacao vira `req.upload_error`; `handle_request` responde `413 Payload too large` para `file_too_large`/`payload_too_large`, `400 Invalid upload` para erros do cliente e `500` para falha de armazenamento no servidor. O motivo cru fica em `details` apenas em dev e no log de auditoria, nunca no corpo.
 
 ## Parser (`multipart`)
 - `multipart.is_multipart(content_type)`

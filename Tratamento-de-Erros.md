@@ -111,8 +111,10 @@ end
 - middleware de grupo com excecao: o wrapper roda sob `pcall`, audita `group_middleware_error` e propaga a falha (500 seguro)
 - middleware de seguranca deve sempre preencher `res.status` e `res.body` antes do short-circuit; caso contrario a resposta vira `403` (fail-closed)
 - a cadeia e os hooks `after_request` rodam em toda resposta; um hook de `after_request` nunca e interrompido (headers de seguranca sempre aplicados)
-- erro de upload: corpo `Payload too large` (413) ou `Invalid upload` (4xx); o motivo cru vai para `details` (apenas em dev) e para a auditoria
-- resposta com nome/valor de header invalido (CR/LF/NUL): `response_to_cgi` responde `500` generico e audita `response_header_rejected`
+- erro de upload: `Payload too large` (413) ou `Invalid upload` (400) para falhas do cliente, `500` para falha de armazenamento no servidor; o motivo cru vai para `details` (apenas em dev) e para a auditoria, sem internals no corpo
+- uploads multi-arquivo registram cada arquivo imediatamente; se um falhar, os anteriores sao removidos (sem orfaos)
+- resposta com nome/valor de header invalido (CR/LF/NUL): `response_to_cgi` responde `500` generico mantendo `X-Frame-Options`, `nosniff` e CSP, e audita `response_header_rejected`
+- falha do store de rate-limit: `429 rate_limit_unavailable` (fail-closed, salvo `fail_open = true`) e evento `ratelimit_store_write_failed`
 
 ## Praticas corretas
 - Nao devolver `message` de banco, stack trace ou caminho de arquivo ao cliente.

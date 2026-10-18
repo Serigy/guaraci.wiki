@@ -88,7 +88,7 @@ guaraci dev --port 3000
 - servidor HTTP com luasocket em `http://127.0.0.1:8080` por padrao
 - recarrega `app.lua` a cada request e reseta rotas, middlewares, hooks e modelos
 - preenche `REMOTE_ADDR` com o peer do socket (usado pelo rate-limit)
-- limites do parser HTTP: no maximo 8 KB por linha de request/header (`431`), `Transfer-Encoding: chunked` responde `501`, deadline de 15 s por conexao e caracteres de controle removidos dos paths logados
+- limites do parser HTTP: leitura com teto duro de 8 KB por linha de request/header (`431`), `Transfer-Encoding: chunked` responde `501`, deadline de 15 s cobrindo linha de request, headers e body, e caracteres de controle removidos dos paths logados
 - dotfiles em `public/` respondem `403`; caminhos recusados sao auditados como `route_path_refused`
 - mantem os contadores de rate-limit no processo do servidor (`ratelimit_store.memory`)
 - serve arquivos de `public/` **antes** dos middlewares e hooks da aplicacao: um arquivo estatico nao passa por auth/CSRF/rate-limit/security headers; caminhos recusados (dotfiles, traversal) sao auditados como `route_path_refused`
@@ -107,7 +107,8 @@ guaraci dev --container --port 3000
 - constroi a imagem `guaraci-dev` (Alpine + `lua5.4` + lighttpd com `mod_cgi`)
 - publica em `127.0.0.1:<port>` por padrao; `--host` sobrescreve (com aviso, pois expoe detalhes de erro na rede)
 - roda como o uid:gid do host, com `--cap-drop ALL` e `--security-opt no-new-privileges`; caminhos com `:` sao recusados (limitacao do `docker -v`)
-- expoe a porta interna `8080` (nao mais `80`) mapeada para `<host>:<port>`
+- expoe a porta interna `8080` (o `Dockerfile.dev` tambem usa `EXPOSE 8080`) mapeada para `<host>:<port>`
+- se o uid do host for `0`, o container roda como `65534:65534` com aviso e `uploads/`/`logs/` sao deixados world-writable
 - monta o projeto em `/app` somente leitura, com volumes gravaveis em `/app/uploads` e `/app/logs`, o core em `/guaraci` somente leitura e uma configuracao lighttpd temporaria
 - no lighttpd, o document root e `public/`: `app.lua`, `views/` e `hooks/` nunca sao servidos como arquivos; arquivos de `public/` existentes sao servidos direto e o restante vai para o CGI
 - dotfiles em `public/` sao negados com `403` (mod_access), como no dev server

@@ -35,6 +35,7 @@ Outros limites:
 - profundidade maxima 6 (`<max-depth>`)
 - funcoes, threads e userdata viram `<function>`, `<thread>`, `<userdata>`
 - ciclos viram `<cycle>`
+- todo byte de controle e escapado no JSONL como `\b`, `\f`, `\n`, `\r`, `\t` ou `\u00XX`
 
 ### Pontos que ja auditam
 - falha de hook (`Hook falhou durante execucao`)
@@ -46,7 +47,7 @@ Outros limites:
 - path de rota recusado (`route_path_refused`)
 - erro em middleware de grupo (`group_middleware_error`)
 - header de resposta invalido (`response_header_rejected`)
-- falha ao gravar o store de rate-limit (`rate_limit_store_failed`)
+- falha ao gravar/ler o store de rate-limit (`ratelimit_store_write_failed`)
 - query SQL recusada (`Query bloqueada por politica SQL segura`)
 - erro de driver (`Erro de execucao no driver`)
 - eventos Dataware: `dataware_create`, `dataware_update`, `dataware_delete`, `dataware_tenant_violation`

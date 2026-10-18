@@ -24,7 +24,7 @@ Os parametros `:nome` de rotas explicitas chegam no terceiro argumento do handle
 
 Caminhos de rota explicita que contenham `..`, barra invertida ou NUL (inclusive percent-encoded) sao recusados, caem no fallback/`404` e geram o evento de auditoria `route_path_refused`.
 
-Um `context_id` vindo do cliente so e aceito quando casa com `^[%w%-_@]{8,64}$` (o `@` cobre ids do Apache `mod_unique_id`). A precedencia e `REQUEST_ID` do servidor, depois `UNIQUE_ID`, depois o header `X-Request-Id`; o valor do cliente que nao vence fica em `req.client_request_id`. Sem candidato valido o core gera um id com `guaraci_random`.
+Um `context_id` vindo do cliente so e aceito quando casa com `^[%w%-_@]{8,64}$` (o `@` cobre ids do Apache `mod_unique_id`). So ids fornecidos pelo servidor viram `context_id`: `REQUEST_ID`, depois `UNIQUE_ID`; o header `X-Request-Id` do cliente **nunca** e usado como `context_id` e fica apenas em `req.client_request_id`. Sem id do servidor, o core gera um com `guaraci_random`.
 
 Antes desta versao, `handle_request` despachava apenas o roteador de file-system; `router_v2`, grupos e `middleware_chain` eram registrados mas nao executados.
 
@@ -181,9 +181,12 @@ Prioridade maior executa primeiro (padrao 50). Hooks `before_request` rodam **an
 - `client_ip_header`: header confiavel para a identidade (`"x-forwarded-for"`, padrao, ou `"x-real-ip"`); sem ele usa `req.remote_addr` (preenchido pelo adapter CGI a partir de `REMOTE_ADDR` e pelo dev server a partir do peer)
 - `trusted_hops`: padrao 1; vale a N-esima entrada contada da direita de `X-Forwarded-For`, o salto adicionado pelo proxy confiavel (nunca o primeiro token, controlado pelo cliente)
 - `trusted_proxy = true`: alias para `client_ip_header = "x-forwarded-for"` com 1 hop
-- `store`, `store_path`, `GUARACI_RATELIMIT_STORE`: backend de contadores. Em CGI (`GATEWAY_INTERFACE` definido), com `store_path` ou `GUARACI_RATELIMIT_STORE`, o middleware usa `ratelimit_store.file` (escrita atomica; contagem aproximada sob concorrencia); um `store` injetado tem prioridade
-- store em memoria dentro de CGI emite um aviso unico no stderr (contadores zerariam a cada request); `guaraci dev` mantem os contadores no processo do servidor
-- excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`); falha ao gravar o store e auditada como `rate_limit_store_failed` e nao bloqueia todos os clientes
+- `store`, `store_path`, `GUARACI_RATELIMIT_STORE`: backend de contadores. Em CGI (`GATEWAY_INTERFACE` definido), com `store_path` ou `GUARACI_RATELIMIT_STORE`, o middleware usa `ratelimit_store.file`; um `store` injetado tem prioridade
+- o caminho padrao do file store e `$TMPDIR` (ou `/tmp`) + `/guaraci_ratelimit_<hash do PWD>.db`; cada request reescreve o arquivo inteiro (limitacao conhecida, aceitavel em dev/sites pequenos; use um `store` proprio para volume)
+- falha de escrita/close, arquivo corrompido ou caminho sem permissao conta como falha do store: audita `ratelimit_store_write_failed` e responde `429` com `rate_limit_unavailable` (fail-closed). Use `fail_open = true` para seguir servindo; um caminho invalido avisa uma vez no `create()`
+- valor desconhecido em `client_ip_header` gera erro na criacao (aceita apenas `x-forwarded-for` ou `x-real-ip`)
+- store em memoria dentro de CGI emite aviso no stderr a cada request (contadores zerariam); `guaraci dev` mantem os contadores no processo do servidor
+- excedeu: `429` com `Retry-After` e `rate_limit_exceeded` (`retryable: true`)
 
 ## Contexto request-scoped
 
@@ -262,9 +265,10 @@ guaraci.reset_error_handler()
 - o formato do corpo e negociado pelo header `Accept`: JSON (padrao), XML ou HTML
 - falha do proprio handler cai no fallback `error_handler_failure` com status 500; uma excecao do handler customizado nao escapa do `handle_request` (resposta 500 generica) e o cleanup sempre roda
 - os security headers de `after_request` sao aplicados a toda resposta, inclusive `404`, `500`, erro de upload e short-circuits
-- `response_to_cgi` recusa nomes/valores de header invalidos (CR/LF/NUL): responde `500` generico e audita `response_header_rejected`
-- erro de upload responde `Payload too large` (413) ou `Invalid upload` (4xx) no corpo; o motivo cru fica em `details` (apenas em dev) e no log de auditoria
-- ids de request/contexto e nomes de arquivo de upload usam `guaraci_random` (`/dev/urandom` com fallback semeado)
+- `response_to_cgi` recusa nomes/valores de header invalidos (CR/LF/NUL): responde `500` generico (mantendo `X-Frame-Options`, `nosniff` e CSP) e audita `response_header_rejected`
+- erro de upload responde `Payload too large` (413) ou `Invalid upload` (400) para falhas do cliente, e `500` para falha de armazenamento no servidor; o motivo cru fica em `details` (apenas em dev) e no log de auditoria, sem internals no corpo
+- uploads multi-arquivo sao registrados arquivo a arquivo; se um falhar, os anteriores sao removidos (sem orfaos)
+- ids de request/contexto e nomes de arquivo de upload usam `guaraci_random` (`/dev/urandom`; o fallback semeado apenas evita sequencias repetidas e **nao e criptografico**)
 
 Codigos internos do pipeline: `default_hook_load_error`, `upload_error`, `hook_error`, `middleware_error`, `route_invalid_path`, `route_not_found`, `template_read_error`, `template_compile_error`, `template_render_error`, `unhandled_exception`.
 

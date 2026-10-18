@@ -58,7 +58,7 @@ Diretriz:
 - Um middleware ou hook `before_*` que retorna `true` deve definir `res.status` e `res.body` explicitamente; use `204` para corpo vazio intencional (health check).
 - Se deixar o `200` vazio padrao, a resposta vira `403` (fail-closed), na cadeia global, nos middlewares de grupo e nos hooks `before_request`/`before_render`.
 - Hooks `before_request` rodam antes do middleware global; um stop de hook pula todo o middleware.
-- Os security headers de `after_request` rodam em **toda** resposta (inclusive `404`, `500`, erros de upload e short-circuits) e nao podem ser interrompidos por hook de usuario nem por falha anterior.
+- Os security headers de `after_request` rodam em **toda** resposta (inclusive `404`, `500`, erros de upload e short-circuits) e nao podem ser interrompidos por hook de usuario nem por falha anterior; a resposta `500` de header invalido (`response_header_rejected`) mantem `X-Frame-Options`, `nosniff` e CSP.
 - Middlewares de grupo rodam sob `pcall`; erro e auditado como `group_middleware_error`.
 - Caminhos recusados pelo roteador explicito (traversal, barra invertida, NUL, inclusive percent-encoded) geram o evento `route_path_refused` e terminam em `404`.
 
@@ -95,7 +95,7 @@ guaraci.use(guaraci.middleware_ratelimit({
 
 A identidade padrao e `req.remote_addr`, preenchido pelo adapter CGI (`REMOTE_ADDR`) e pelo dev server (peer do socket). `X-Forwarded-For`/`X-Real-Ip` sao controlados pelo cliente: declare o proxy com `client_ip_header` e `trusted_hops` (ou o alias `trusted_proxy = true` = XFF com 1 hop) e entao vale a N-esima entrada da direita, nunca o primeiro token. **Atras de um proxy reverso sem essa declaracao, todos os clientes compartilham o bucket do proxy** (o limite vira global).
 
-Em CGI cada request e um processo novo: o middleware usa o arquivo `guaraci_ratelimit.db` (`ratelimit_store.file`) quando `GATEWAY_INTERFACE`, `store_path` ou `GUARACI_RATELIMIT_STORE` estao definidos; um `store` injetado tem prioridade. A escrita e atomica e a contagem e aproximada sob concorrencia. Store em memoria dentro de CGI emite um aviso unico no stderr. O container define `GUARACI_RATELIMIT_STORE=/app/logs/ratelimit.db`.
+Em CGI cada request e um processo novo: o middleware usa `ratelimit_store.file` quando `GATEWAY_INTERFACE`, `store_path` ou `GUARACI_RATELIMIT_STORE` estao definidos; um `store` injetado tem prioridade. O caminho padrao e `$TMPDIR` (ou `/tmp`) + `/guaraci_ratelimit_<hash do PWD>.db`, reescrito inteiro a cada request (limitacao conhecida). Falha de escrita/close, arquivo corrompido ou caminho sem permissao audita `ratelimit_store_write_failed` e responde `429 rate_limit_unavailable` (fail-closed), a menos de `fail_open = true`; um caminho invalido avisa uma vez no `create()`. Store em memoria dentro de CGI avisa a cada request. O container define `GUARACI_RATELIMIT_STORE=/app/logs/ratelimit.db`.
 
 ## Praticas corretas
 - Tratar qualquer origem nao permitida como negada por padrao.
