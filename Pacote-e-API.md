@@ -113,6 +113,7 @@ return res.json({ ok = true }, 200)
 | `middleware_ratelimit` | `(opts) -> fn` | fabrica de middleware de rate-limit |
 | `set_error_handler` | `(handler_fn) -> true \| nil, err` | define handler global |
 | `reset_error_handler` | `() -> true` | volta ao handler padrao |
+| `enable_explorer` | `(opts) -> true \| nil, "explorer_disabled_in_production"` | ativa `GET /__guaraci/api-docs` e o explorer web; ver [[Explorer-de-API]] |
 
 ## Roteamento
 
@@ -315,4 +316,6 @@ guaraci.debug_middlewares() -- { before_request = {...}, before_render = {...}, 
 - [[Roteamento-e-Hooks]]
 - [[Validacao-e-Bind]]
 - [[Tratamento-de-Erros]]
+- [[Explorer-de-API]]
+- [[CLI]]
 - [[Banco-de-Dados]]

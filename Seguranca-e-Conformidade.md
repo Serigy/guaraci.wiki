@@ -20,8 +20,9 @@ Superficies tratadas no core:
 4. Traversal: bloqueio em `router`
 5. Auditoria: `guaraci_audit` com eventos JSONL e redacao de segredos
 6. CORS (Fase 14): allow-list de origem e preflight controlado
-7. CSRF (Fase 14): estrategia double-submit cookie/header em metodos mutaveis
+7. CSRF (Fase 14): estrategia double-submit cookie/header em metodos mutaveis; busca de header/cookie e case-insensitive (ver nota abaixo)
 8. Rate-limit (Fase 14): controle por janela com `Retry-After`
+9. Explorer de API ([[Explorer-de-API]]): fail-closed em producao (rotas nunca registradas sem `force_production=true`, auditado quando forcado), assets same-origin sem script inline (satisfaz CSP `default-src 'self'` sem hash/nonce), nenhum dado dinamico renderizado via `innerHTML`
 
 ## Evidencias de fase
 - Fase 1: rastreabilidade e redacao de segredos
@@ -118,6 +119,17 @@ Mitigacao: declarar o proxy somente quando ele sobrescreve os headers encaminhad
 
 5. Injecao de header na resposta.
 Mitigacao: `response_to_cgi` rejeita nomes/valores invalidos (CR/LF/NUL) com `500` generico e evento `response_header_rejected`.
+
+6. `adapter_cgi.lua` normaliza nomes de header para MAIUSCULAS no round-trip do ambiente CGI (`HTTP_X_CSRF_TOKEN` -> `X-CSRF-TOKEN`), o que nao casava com a busca case-sensitive anterior de `middleware_csrf.lua` (`"X-CSRF-Token"` ou `"x-csrf-token"`) — **a validacao de CSRF nunca funcionava sobre HTTP real** (`guaraci dev` ou CGI), apenas em testes que chamam `handle_request` diretamente com a capitalizacao que o teste escolher.
+Corrigido (feature do CLI generator/explorer, Epic 3 Story 2): `middleware_csrf.lua` agora busca o header do token e o `Cookie` de forma case-insensitive. Caso de regressao em `tests/security_regression_spec.lua`.
+
+7. **Residual, nao corrigido**: o mesmo problema de capitalizacao afeta `src/dataware_tenancy.lua` (extrator padrao de `X-Tenant-Id`), fora do escopo das stories do CLI generator/explorer — ver [[Explorer-de-API]] para o registro completo. Extracao de tenant via header nunca funcionou sobre HTTP real, apenas em testes com `handle_request` direto.
+Mitigacao recomendada: aplicar a mesma busca case-insensitive de `middleware_csrf.lua` em `dataware_tenancy.lua` numa story dedicada; ate la, aplicacoes que dependem de `X-Tenant-Id` via CGI/`guaraci dev` devem validar isso explicitamente antes de depender do isolamento por tenant em producao.
+
+8. **Residual, por design nesta versao**: nao existe decodificador de corpo `application/json` em nenhum lugar do framework (`adapter_cgi.lua` so popula `req.body_table` a partir de `multipart`/`application/x-www-form-urlencoded`; `json_util.lua` so tem `encode`). Um cliente que envia JSON puro para uma rota gerada nunca tera `req.body_table` populado. O proprio explorer de API contorna isso enviando `application/x-www-form-urlencoded` (ver [[Explorer-de-API]]); clientes externos devem fazer o mesmo ate uma story futura adicionar `json_util.decode` + suporte em `adapter_cgi.lua`.
+
+9. **Residual, roteador explicito (`router_v2.lua`)**: o compilador de padroes substitui apenas `:param`/`{regex}` e nao escapa outros caracteres magicos de padrao Lua (`- . + * ? ( ) [ ] ^ $`) em trechos literais. Um path literal com hifen (ex.: `/api-docs`) e interpretado como um quantificador de padrao e **nunca casa com ele mesmo**. O explorer de API escapa seus proprios padroes antes de registrar (`src/api_explorer/explorer.lua`); qualquer outra rota literal com esses caracteres no path sofre o mesmo problema.
+Mitigacao recomendada: escapar caracteres magicos de padroes Lua em trechos literais dentro de `router_v2.lua` (preservando `:param`/`{regex}`), numa story dedicada ao roteador.
 
 ## Selo final
 Ver [[Selo-de-Conformidade]].

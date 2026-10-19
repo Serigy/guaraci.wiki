@@ -21,6 +21,7 @@
 	- [[Adapter-CGI]]
 	- [[Uploads-e-Multipart]]
 	- [[CLI]]
+	- [[Explorer-de-API]]
 	- [[Operacao-e-Release]]
 
 - Seguranca e Conformidade

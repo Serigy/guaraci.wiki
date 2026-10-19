@@ -19,6 +19,8 @@ O LuaRocks instala a biblioteca e o binario `guaraci`. A CLI nao se auto-atualiz
 | `guaraci check [--json] [--mode text] <arquivos>` | lint estatico de templates `.gc` |
 | `guaraci test [dir]` | roda `spec/*_spec.lua` (fallback `tests/`) |
 | `guaraci dev [--port N] [--host H] [--app arquivo] [--container]` | servidor de desenvolvimento |
+| `guaraci generate endpoint <nome> [--fields ..] [--no-tenant] [--force]` | gera um recurso CRUD completo |
+| `guaraci scaffold <nome> [--fields ..] [--no-tenant] [--force]` | alias de `generate endpoint <nome>` |
 | `guaraci version` | imprime a versao (ex.: `0.1.0`) |
 | `guaraci help` | mostra o uso |
 
@@ -96,6 +98,49 @@ guaraci dev --port 3000
 - avisa quando `--host` nao e loopback, porque isso expoe detalhes de erro na rede
 - `--app` aponta para outro arquivo de entrada
 
+## `guaraci generate` / `guaraci scaffold`
+```bash
+guaraci generate endpoint Product --fields title:string:required,price:number
+guaraci scaffold Product --fields title:string:required,price:number   # byte-idêntico ao comando acima
+guaraci generate endpoint Widget --no-tenant
+guaraci generate endpoint Product --fields title:string:required --force   # sobrescreve os 3 arquivos
+```
+
+Gera um recurso CRUD completo sobre `auto_crud.generate`; o gerador **nunca** reimplementa CRUD e **nunca** cria, edita ou reformata `app.lua`. `guaraci generate endpoint <nome>` e `guaraci scaffold <nome>` convergem na mesma geração interna e produzem bytes idênticos.
+
+Gramática de `--fields` (opcional): `campo:tipo[:required],campo:tipo[:required],...`
+- `campo` casa `^[%a_][%w_]*$`
+- `tipo` é exatamente `string`, `number`, `integer`, `boolean` ou `table` (sem sinônimos)
+- a única regra aceita é `required`; qualquer outra (`min:0`, `email`, etc.) é erro de uso nesta versão
+- sem `--fields`, o schema gerado tem apenas a chave primária (`model:schema({})`) — não é erro, é a política documentada: o gerador nunca se recusa a rodar por falta de campos
+
+Cria exatamente três arquivos, nunca mais nem menos:
+```
+models/<nome-minusculo>.lua
+routes/<nome-minusculo>.lua
+spec/<nome-minusculo>_spec.lua
+```
+
+Códigos de saída: `0` sucesso; `2` erro de uso (nome/tipo/regra inválidos, flag desconhecida, valor de `--fields` faltando, argumento extra) — nada é escrito em disco; `1` colisão com um dos três destinos sem `--force`, ou falha de `mkdir`/escrita. Uma colisão sem `--force` lista todos os destinos conflitantes e deixa os três arquivos originais intocados; `--force` só sobrescreve depois que toda a validação passa.
+
+Nome do recurso (`<nome>`) casa `^[%w_][%w_%-]*$`, é usado literalmente como nome do modelo Dataware (preserva capitalização) e, em minúsculas + sufixo `s`, como nome de arquivo/tabela/rota — pluralização simples por sufixo, não um pluralizador inteligente (`category` vira `categorys`, limitação aceita, não um bug).
+
+Sem `--no-tenant` (padrão), o modelo mantém `require_tenant = true` e a rota exige `X-Tenant-Id` (403 `Tenant context required` quando ausente). Com `--no-tenant`, o modelo chama `model:without_tenant()` e a rota fixa um tenant global interno — nenhuma requisição é bloqueada por falta do header.
+
+Validação de campo obrigatório entra via `group.use()` (prioridade 60) e cobre apenas `POST`/`PUT`; campo `required` ausente ou vazio responde `400` **antes** de qualquer chamada ao banco.
+
+Ao terminar com sucesso, a CLI imprime o snippet exato de montagem (não varia):
+```
+Para montar em app.lua:
+  local guaraci = require("guaraci")
+  require("routes.product")(guaraci)
+
+Em seguida:
+  guaraci test
+```
+
+O gerador nunca escreve `app.lua`: o desenvolvedor cola o `require(...)` onde quiser. `guaraci test` roda o `spec/<nome>_spec.lua` gerado, que cobre listagem (200), criação (201), entrada inválida (400) e recurso ausente (404) — com `lsqlite3` ausente, a suite relata OK e sai (mesmo padrão de `sqlite_dataware_integration_spec.lua`).
+
 ## `guaraci dev --container`
 ```bash
 guaraci dev --container
@@ -120,4 +165,5 @@ guaraci dev --container --port 3000
 - [[Instalacao]]
 - [[Quickstart]]
 - [[Operacao-e-Release]]
+- [[Explorer-de-API]]
 - `src/guaraci_cli/`

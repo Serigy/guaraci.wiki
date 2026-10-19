@@ -17,7 +17,8 @@ guaraci check views/*.gc
 - Router explicito, grupos, middlewares e contexto
 - Dataware ORM, transacoes, validacao e bind
 - Uploads, tratamento de erros e robustez
-- CLI (`new`, `check`, `test`, `dev`, `container`)
+- CLI (`new`, `check`, `test`, `dev`, `container`, `generate`/`scaffold`)
+- Introspeccao de rotas, documento OpenAPI e explorer de API (fail-closed em producao)
 
 ## CI (GitHub Actions)
 `.github/workflows/ci.yml` roda em push, pull request e `workflow_call`:
